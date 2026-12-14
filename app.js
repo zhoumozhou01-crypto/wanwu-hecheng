@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.1.0";
+  var APP_VERSION = "1.1.1";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var RELOAD_GUARD_KEY = "synth_earth_reloaded_for";
   var API_CONFIG_STORAGE_KEY = "synth_earth_api_config";
@@ -11,9 +11,13 @@
   var LEGACY_SLOT_PREFIX = "synth_earth_slot_";
   var LEGACY_MIGRATED_KEY = "synth_earth_v11_migrated";
 
-  var DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+  var DEFAULT_GEMINI_MODEL = "gemini-3-flash-preview";
+  var DEFAULT_FIRST_BYTE_TIMEOUT_SEC = 30;
+  var DEFAULT_FALLBACK_CHAIN = ["gemini-3-flash-preview", "gemini-flash-lite-latest"];
   var PRESET_GEMINI_MODELS = [
-    { id: "gemini-4-hydrogen", label: "gemini-4-hydrogen（推荐·免费额度最友好）" },
+    { id: "gemini-3-flash-preview", label: "gemini-3-flash-preview（推荐 · 免费可用）" },
+    { id: "gemini-flash-lite-latest", label: "gemini-flash-lite-latest（极速 · 免费可用）" },
+    { id: "gemini-4-hydrogen", label: "gemini-4-hydrogen" },
     { id: "gemini-4-neon", label: "gemini-4-neon" },
     { id: "gemini-4-carbon", label: "gemini-4-carbon" },
     { id: "gemini-flash-latest", label: "gemini-flash-latest" },
@@ -229,6 +233,8 @@
       geminiModel: DEFAULT_GEMINI_MODEL,
       geminiCustomModel: "",
       thinkingLevel: "low",
+      firstByteTimeoutSec: DEFAULT_FIRST_BYTE_TIMEOUT_SEC,
+      fallbackChain: DEFAULT_FALLBACK_CHAIN.slice(),
       customUrl: "",
       customKey: "",
       customModel: ""
@@ -243,6 +249,10 @@
   var isSending = false;
   var pendingUpdateVersion = "";
   var startupMigratedFromModel = "";
+  var sessionActualModel = "";
+  var lastRefreshedGeminiModels = [];
+  var isBenchmarking = false;
+  var benchmarkResultsCache = [];
 
   function getWorldbookAutosaveKey(wbId) {
     return "synth_earth_wb_" + (wbId || BUILTIN_WORLDBOOK_ID) + "_autosave";
@@ -689,8 +699,68 @@
   function isDeprecatedGeminiModel(modelName) {
     var clean = normalizeGeminiModelId(modelName).toLowerCase();
     if (!clean) return false;
-    if (/^gemini-(1\.0|1\.5|2\.0|2\.5)(-|\/|$)/.test(clean)) return true;
+    if (/^gemini-(1\.0|1\.5|2\.0)(-|\/|$)/.test(clean)) return true;
     return clean === "gemini-pro" || clean === "gemini-pro-vision" || clean === "gemini-3-pro-preview";
+  }
+
+  function normalizeFirstByteTimeoutSec(val) {
+    var n = Number(val);
+    if (!isFinite(n) || n <= 0) return DEFAULT_FIRST_BYTE_TIMEOUT_SEC;
+    if (n < 5) return 5;
+    if (n > 180) return 180;
+    return Math.round(n);
+  }
+
+  function parseFallbackChain(raw) {
+    var arr = Array.isArray(raw)
+      ? raw
+      : String(raw == null ? "" : raw).split(/[\s,，;；\n]+/);
+    var out = [];
+    arr.forEach(function (item) {
+      var clean = normalizeGeminiModelId(item);
+      if (!clean || clean === "__custom__") return;
+      var lower = clean.toLowerCase();
+      var exists = out.some(function (x) { return x.toLowerCase() === lower; });
+      if (!exists) out.push(clean);
+    });
+    return out;
+  }
+
+  function getFirstByteTimeoutSec() {
+    return normalizeFirstByteTimeoutSec(apiConfig.firstByteTimeoutSec);
+  }
+
+  function getEffectiveFallbackChain() {
+    if (Array.isArray(apiConfig.fallbackChain)) {
+      return parseFallbackChain(apiConfig.fallbackChain);
+    }
+    return DEFAULT_FALLBACK_CHAIN.slice();
+  }
+
+  function buildGeminiAttemptChain(options) {
+    options = options || {};
+    var configuredModel = normalizeGeminiModelId(options.model || getEffectiveGeminiModel()) || DEFAULT_GEMINI_MODEL;
+    if (options.disableFallback) {
+      return [configuredModel];
+    }
+    var chain = [];
+    function pushUnique(m) {
+      var clean = normalizeGeminiModelId(m);
+      if (!clean || clean === "__custom__") return;
+      var lower = clean.toLowerCase();
+      var exists = chain.some(function (x) { return x.toLowerCase() === lower; });
+      if (!exists) chain.push(clean);
+    }
+    var fallbackList = getEffectiveFallbackChain();
+    if (sessionActualModel && !options.ignoreSessionModel && sessionActualModel.toLowerCase() !== configuredModel.toLowerCase()) {
+      pushUnique(sessionActualModel);
+      fallbackList.forEach(pushUnique);
+      pushUnique(configuredModel);
+    } else {
+      pushUnique(configuredModel);
+      fallbackList.forEach(pushUnique);
+    }
+    return chain.length ? chain : [DEFAULT_GEMINI_MODEL];
   }
 
   function hasSelectOption(selEl, val) {
@@ -703,6 +773,7 @@
 
   function loadApiConfig() {
     startupMigratedFromModel = "";
+    sessionActualModel = "";
     var raw = safeStore.get(API_CONFIG_STORAGE_KEY);
     var def = createDefaultApiConfig();
     if (raw) {
@@ -728,6 +799,10 @@
             apiConfig.geminiModel = DEFAULT_GEMINI_MODEL;
             migrated = true;
           }
+          apiConfig.firstByteTimeoutSec = normalizeFirstByteTimeoutSec(apiConfig.firstByteTimeoutSec);
+          apiConfig.fallbackChain = Array.isArray(parsed.fallbackChain)
+            ? parseFallbackChain(parsed.fallbackChain)
+            : DEFAULT_FALLBACK_CHAIN.slice();
           if (migrated) persistApiConfig();
           return;
         }
@@ -805,23 +880,28 @@
     var gKeyEl = document.getElementById("gemini-api-key");
     var gSelEl = document.getElementById("gemini-model-select");
     var gCustomEl = document.getElementById("gemini-model-custom");
+    var fbTimeEl = document.getElementById("first-byte-timeout-sec");
+    var fbChainEl = document.getElementById("fallback-chain-input");
     var cUrlEl = document.getElementById("custom-base-url");
     var cKeyEl = document.getElementById("custom-api-key");
     var cModEl = document.getElementById("custom-model-id");
     if (gKeyEl) apiConfig.geminiKey = gKeyEl.value.trim();
     if (gSelEl && gSelEl.value !== "__custom__") apiConfig.geminiModel = gSelEl.value;
     if (gCustomEl) apiConfig.geminiCustomModel = gCustomEl.value.trim();
+    if (fbTimeEl) apiConfig.firstByteTimeoutSec = normalizeFirstByteTimeoutSec(fbTimeEl.value);
+    if (fbChainEl) apiConfig.fallbackChain = parseFallbackChain(fbChainEl.value);
     if (cUrlEl) apiConfig.customUrl = cUrlEl.value.trim();
     if (cKeyEl) apiConfig.customKey = cKeyEl.value.trim();
     if (cModEl) apiConfig.customModel = cModEl.value.trim();
     persistApiConfig();
     updateApiStatusBadge();
+    updateActualModelLabels();
   }
 
   function getEffectiveGeminiModel() {
     var custom = (apiConfig.geminiCustomModel || "").trim();
-    var selEl = document.getElementById("gemini-model-select");
-    var customInputEl = document.getElementById("gemini-model-custom");
+    var selEl = typeof document !== "undefined" ? document.getElementById("gemini-model-select") : null;
+    var customInputEl = typeof document !== "undefined" ? document.getElementById("gemini-model-custom") : null;
     if (customInputEl && customInputEl.value.trim()) {
       custom = customInputEl.value.trim();
     }
@@ -894,6 +974,7 @@
   }
 
   function syncSettingsUI() {
+    if (typeof document === "undefined") return;
     // 接口模式切换按钮
     var isOpenAI = apiConfig.providerMode === "openai";
     var gBtn = document.getElementById("mode-gemini-btn");
@@ -929,6 +1010,16 @@
       }
     }
     updateEffectiveModelLabel();
+    updateActualModelLabels();
+
+    var fbTimeEl = document.getElementById("first-byte-timeout-sec");
+    var fbChainEl = document.getElementById("fallback-chain-input");
+    if (fbTimeEl) fbTimeEl.value = String(getFirstByteTimeoutSec());
+    if (fbChainEl) fbChainEl.value = getEffectiveFallbackChain().join(", ");
+
+    if (benchmarkResultsCache.length > 0) {
+      renderBenchmarkResults(benchmarkResultsCache);
+    }
 
     // 自定义 OpenAI 字段
     var cUrlEl = document.getElementById("custom-base-url");
@@ -981,12 +1072,34 @@
   }
 
   function updateEffectiveModelLabel() {
+    if (typeof document === "undefined") return;
     var el = document.getElementById("effective-model-label");
     if (!el) return;
-    el.textContent = "当前生效模型：" + getEffectiveGeminiModel();
+    el.textContent = "首选配置模型：" + getEffectiveGeminiModel();
+  }
+
+  function updateActualModelLabels() {
+    if (typeof document === "undefined") return;
+    var actualText = "";
+    if (apiConfig.providerMode === "openai") {
+      actualText = "当前实际使用：自定义接口 · " + (apiConfig.customModel || "gpt-4o");
+    } else if (sessionActualModel) {
+      actualText = "当前实际使用：" + sessionActualModel;
+    } else {
+      actualText = "当前实际使用：" + getEffectiveGeminiModel() + "（待首轮确认）";
+    }
+    var barEl = document.getElementById("active-model-bar");
+    if (barEl) barEl.textContent = actualText;
+    var pillEl = document.getElementById("actual-model-label");
+    if (pillEl) {
+      pillEl.textContent = apiConfig.providerMode !== "openai" && sessionActualModel
+        ? ("当前实际使用：" + sessionActualModel + "（本会话优先）")
+        : actualText;
+    }
   }
 
   function updateApiStatusBadge() {
+    if (typeof document === "undefined") return;
     var badge = document.getElementById("api-status-badge");
     var lobbyHint = document.getElementById("lobby-api-hint");
     var hasConfig = false;
@@ -998,7 +1111,7 @@
           badge.textContent = "● 已启用自定义 OpenAI 接口 · 模型：" + (apiConfig.customModel || "gpt-4o");
         } else {
           badge.className = "status-badge status-badge-warn";
-          badge.textContent = "● 已切换自定义接口，但尚未填写 Base URL";
+          badge.textContent = "● 已切换自定义接口，但尚未填写接口地址";
         }
       }
     } else {
@@ -1006,7 +1119,7 @@
       if (badge) {
         if (hasConfig) {
           badge.className = "status-badge status-badge-green";
-          badge.textContent = "● 已配置 Google AI Studio 密钥（本地保存）· 模型：" + getEffectiveGeminiModel();
+          badge.textContent = "● 已配置 Google AI Studio 密钥（本地保存）· 首选模型：" + getEffectiveGeminiModel();
         } else {
           badge.className = "status-badge status-badge-warn";
           badge.textContent = "● 未配置 Google AI Studio 密钥 · 请在下方填写后开始推演";
@@ -1016,6 +1129,7 @@
     if (lobbyHint) {
       lobbyHint.style.display = hasConfig ? "none" : "flex";
     }
+    updateActualModelLabels();
   }
 
   function switchProviderMode(mode) {
@@ -1046,10 +1160,12 @@
       apiConfig.geminiModel = sel.value;
       if (customInput) customInput.value = "";
       apiConfig.geminiCustomModel = "";
+      sessionActualModel = "";
       persistApiConfig();
     }
     updateEffectiveModelLabel();
     updateApiStatusBadge();
+    if (benchmarkResultsCache.length > 0) renderBenchmarkResults(benchmarkResultsCache);
   }
 
   function onGeminiCustomModelInput() {
@@ -1058,6 +1174,7 @@
     if (!customInput) return;
     var val = customInput.value.trim();
     apiConfig.geminiCustomModel = val;
+    sessionActualModel = "";
     if (sel) {
       if (val) {
         sel.value = "__custom__";
@@ -1070,10 +1187,32 @@
     updateApiStatusBadge();
   }
 
+  function onFallbackSettingsChange() {
+    var fbTimeEl = document.getElementById("first-byte-timeout-sec");
+    var fbChainEl = document.getElementById("fallback-chain-input");
+    if (fbTimeEl && fbTimeEl.value.trim() !== "") {
+      apiConfig.firstByteTimeoutSec = normalizeFirstByteTimeoutSec(fbTimeEl.value);
+    }
+    if (fbChainEl) {
+      apiConfig.fallbackChain = parseFallbackChain(fbChainEl.value);
+    }
+    persistApiConfig();
+  }
+
+  function onFallbackSettingsCommit() {
+    onFallbackSettingsChange();
+    var fbTimeEl = document.getElementById("first-byte-timeout-sec");
+    var fbChainEl = document.getElementById("fallback-chain-input");
+    if (fbTimeEl) fbTimeEl.value = String(getFirstByteTimeoutSec());
+    if (fbChainEl) fbChainEl.value = getEffectiveFallbackChain().join(", ");
+  }
+
   function saveGeminiConfig() {
     var keyVal = document.getElementById("gemini-api-key").value.trim();
     var selVal = document.getElementById("gemini-model-select").value;
     var customModelVal = document.getElementById("gemini-model-custom").value.trim();
+    var fbTimeEl = document.getElementById("first-byte-timeout-sec");
+    var fbChainEl = document.getElementById("fallback-chain-input");
 
     if (selVal === "__custom__" && !customModelVal) {
       showToast("请填写手动输入的模型 ID，或从下拉框选择预设模型");
@@ -1086,6 +1225,9 @@
       apiConfig.geminiModel = selVal;
     }
     apiConfig.geminiCustomModel = customModelVal;
+    if (fbTimeEl) apiConfig.firstByteTimeoutSec = normalizeFirstByteTimeoutSec(fbTimeEl.value);
+    if (fbChainEl) apiConfig.fallbackChain = parseFallbackChain(fbChainEl.value);
+    sessionActualModel = "";
     persistApiConfig();
     syncSettingsUI();
     if (keyVal) {
@@ -1183,8 +1325,13 @@
           if (!id) return;
           if (availableIds.indexOf(id) === -1) {
             availableIds.push(id);
-            var disp = m.displayName ? String(m.displayName).trim() : "";
-            labelMap[id] = disp && disp !== id ? (id + "（" + disp + "）") : id;
+            var presetMeta = PRESET_GEMINI_MODELS.find(function (p) { return p.id === id; });
+            if (presetMeta && presetMeta.label !== id) {
+              labelMap[id] = presetMeta.label;
+            } else {
+              var disp = m.displayName ? String(m.displayName).trim() : "";
+              labelMap[id] = disp && disp !== id ? (id + "（" + disp + "）") : id;
+            }
           }
         });
 
@@ -1209,6 +1356,7 @@
         if (ib !== -1) return 1;
         return a.localeCompare(b);
       });
+      lastRefreshedGeminiModels = availableIds.slice();
 
       var sel = document.getElementById("gemini-model-select");
       if (sel) {
@@ -1255,20 +1403,269 @@
     }
   }
 
+  function isCommonTextBenchmarkModel(modelId) {
+    var id = normalizeGeminiModelId(modelId).toLowerCase();
+    if (!id) return false;
+    if (!/^(gemini|gemma)-/.test(id)) return false;
+    if (/(embedding|imagen|veo|tts|audio|robotics|computer-use|aqa|bisect|learnlm|native-audio|live|image|nano-banana)/i.test(id)) {
+      return false;
+    }
+    return true;
+  }
+
+  function collectBenchmarkCandidateModels(selectValues, refreshedIds, customModel) {
+    var candidates = [];
+    function addUnique(id) {
+      var clean = normalizeGeminiModelId(id);
+      if (!clean || clean === "__custom__") return;
+      var lower = clean.toLowerCase();
+      if (!candidates.some(function (c) { return c.toLowerCase() === lower; })) {
+        candidates.push(clean);
+      }
+    }
+    if (customModel) addUnique(customModel);
+    (selectValues || []).forEach(function (id) {
+      if (isCommonTextBenchmarkModel(id)) addUnique(id);
+    });
+    PRESET_GEMINI_MODELS.forEach(function (p) {
+      addUnique(p.id);
+    });
+    (refreshedIds || []).forEach(function (id) {
+      if (isCommonTextBenchmarkModel(id)) addUnique(id);
+    });
+    return candidates.slice(0, 10);
+  }
+
+  async function benchmarkSingleGeminiModel(modelId, apiKey, timeoutMs) {
+    var limitMs = timeoutMs || 15000;
+    var startedAt = Date.now();
+    var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timedOut = false;
+    var timerId = controller ? setTimeout(function () {
+      timedOut = true;
+      controller.abort();
+    }, limitMs) : null;
+
+    try {
+      var payload = {
+        contents: [{ role: "user", parts: [{ text: "回复：好" }] }],
+        generationConfig: {
+          maxOutputTokens: 16,
+          thinkingConfig: { thinkingLevel: "low" }
+        }
+      };
+      var firstTextMs = null;
+      var attempt = await sendGeminiStreamRequest(
+        modelId,
+        apiKey,
+        payload,
+        controller ? controller.signal : undefined,
+        function () {
+          if (firstTextMs === null) {
+            firstTextMs = Date.now() - startedAt;
+          }
+        }
+      );
+      if (!attempt.ok && attempt.status === 400 && isThinkingConfigUnsupportedError(attempt.data)) {
+        var plainPayload = {
+          contents: [{ role: "user", parts: [{ text: "回复：好" }] }],
+          generationConfig: {
+            maxOutputTokens: 16
+          }
+        };
+        firstTextMs = null;
+        attempt = await sendGeminiStreamRequest(
+          modelId,
+          apiKey,
+          plainPayload,
+          controller ? controller.signal : undefined,
+          function () {
+            if (firstTextMs === null) {
+              firstTextMs = Date.now() - startedAt;
+            }
+          }
+        );
+      }
+      if (attempt.ok) {
+        var ms = firstTextMs !== null ? firstTextMs : (Date.now() - startedAt);
+        var secStr = (ms / 1000).toFixed(2);
+        return {
+          model: modelId,
+          status: "ok",
+          cssClass: "ok",
+          elapsedSec: Number(secStr),
+          label: "可用（首字耗时 " + secStr + " 秒）"
+        };
+      }
+      var st = attempt.status;
+      if (st === 503 || st >= 500) {
+        return { model: modelId, status: String(st), cssClass: "warn", label: "繁忙 " + st };
+      }
+      if (st === 429) {
+        return { model: modelId, status: "429", cssClass: "err", label: "需付费 429" };
+      }
+      if (st === 404) {
+        return { model: modelId, status: "404", cssClass: "err", label: "已下架 404" };
+      }
+      if (st === 401 || st === 403) {
+        return { model: modelId, status: String(st), cssClass: "err", label: "密钥无效 " + st };
+      }
+      return { model: modelId, status: String(st || "err"), cssClass: "err", label: "失败 " + (st || "") };
+    } catch (err) {
+      if (timedOut || (err && err.name === "AbortError")) {
+        return { model: modelId, status: "timeout", cssClass: "warn", label: "超时（>" + Math.round(limitMs / 1000) + "秒）" };
+      }
+      if (isNetworkFetchError(err)) {
+        return { model: modelId, status: "network", cssClass: "err", label: "网络连接失败" };
+      }
+      var msg = err && err.message ? err.message : "未知错误";
+      if (/503|500|繁忙/.test(msg)) return { model: modelId, status: "503", cssClass: "warn", label: "繁忙 503" };
+      if (/429|付费|额度/.test(msg)) return { model: modelId, status: "429", cssClass: "err", label: "需付费 429" };
+      if (/404|下架/.test(msg)) return { model: modelId, status: "404", cssClass: "err", label: "已下架 404" };
+      if (/401|403|密钥/.test(msg)) return { model: modelId, status: "401", cssClass: "err", label: "密钥无效" };
+      return { model: modelId, status: "error", cssClass: "err", label: "失败：" + msg.slice(0, 24) };
+    } finally {
+      if (timerId) clearTimeout(timerId);
+    }
+  }
+
+  function selectBenchmarkModel(modelId) {
+    var clean = normalizeGeminiModelId(modelId);
+    if (!clean) return;
+    apiConfig.providerMode = "gemini";
+    apiConfig.geminiModel = clean;
+    apiConfig.geminiCustomModel = "";
+    sessionActualModel = "";
+    persistApiConfig();
+    syncSettingsUI();
+    showToast("已设为当前模型：" + clean);
+  }
+
+  function renderBenchmarkResults(rows) {
+    if (typeof document === "undefined") return;
+    var box = document.getElementById("model-benchmark-box");
+    var listEl = document.getElementById("model-benchmark-list");
+    if (!box || !listEl) return;
+    box.style.display = "block";
+    listEl.innerHTML = "";
+    var currentModel = getEffectiveGeminiModel();
+
+    rows.forEach(function (r) {
+      var rowDiv = document.createElement("div");
+      rowDiv.className = "benchmark-row";
+
+      var infoDiv = document.createElement("div");
+      infoDiv.className = "benchmark-row-info";
+
+      var nameDiv = document.createElement("div");
+      nameDiv.className = "benchmark-model-name";
+      nameDiv.textContent = r.model;
+
+      var statusDiv = document.createElement("div");
+      statusDiv.className = "benchmark-status " + (r.cssClass || "pending");
+      statusDiv.textContent = r.label;
+
+      infoDiv.appendChild(nameDiv);
+      infoDiv.appendChild(statusDiv);
+      rowDiv.appendChild(infoDiv);
+
+      var useBtn = document.createElement("button");
+      useBtn.type = "button";
+      var isCurrent = currentModel.toLowerCase() === r.model.toLowerCase();
+      useBtn.className = "benchmark-use-btn" + (isCurrent ? " active" : "");
+      useBtn.textContent = isCurrent ? "已是当前" : "设为当前";
+      useBtn.onclick = function () {
+        selectBenchmarkModel(r.model);
+      };
+      rowDiv.appendChild(useBtn);
+      listEl.appendChild(rowDiv);
+    });
+  }
+
+  async function benchmarkGeminiModels() {
+    if (isBenchmarking) return;
+    captureApiInputsSilently();
+    var apiKey = (apiConfig.geminiKey || "").trim();
+    if (!apiKey) {
+      showToast("请先填写 Google AI Studio API 密钥");
+      return;
+    }
+
+    var selEl = document.getElementById("gemini-model-select");
+    var selValues = [];
+    if (selEl) {
+      for (var i = 0; i < selEl.options.length; i++) {
+        var v = selEl.options[i].value;
+        if (v && v !== "__custom__") selValues.push(v);
+      }
+    }
+    var customVal = (apiConfig.geminiCustomModel || "").trim();
+    var models = collectBenchmarkCandidateModels(selValues, lastRefreshedGeminiModels, customVal);
+    if (!models.length) {
+      showToast("未找到可测速的模型");
+      return;
+    }
+
+    isBenchmarking = true;
+    var btn = document.getElementById("benchmark-models-btn");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "测速中...";
+    }
+
+    var summaryEl = document.getElementById("model-benchmark-summary");
+    benchmarkResultsCache = models.map(function (m) {
+      return { model: m, status: "pending", cssClass: "pending", label: "等待测速..." };
+    });
+    renderBenchmarkResults(benchmarkResultsCache);
+
+    try {
+      var okCount = 0;
+      for (var idx = 0; idx < models.length; idx++) {
+        var mId = models[idx];
+        benchmarkResultsCache[idx] = { model: mId, status: "running", cssClass: "pending", label: "⏳ 正在测速（15秒超时）..." };
+        if (summaryEl) {
+          summaryEl.textContent = "正在测速 (" + (idx + 1) + "/" + models.length + ")：" + mId;
+        }
+        renderBenchmarkResults(benchmarkResultsCache);
+
+        var res = await benchmarkSingleGeminiModel(mId, apiKey, 15000);
+        benchmarkResultsCache[idx] = res;
+        if (res.status === "ok") okCount += 1;
+        renderBenchmarkResults(benchmarkResultsCache);
+      }
+      if (summaryEl) {
+        summaryEl.textContent = "测速完成：共 " + models.length + " 个模型，其中 " + okCount + " 个可用";
+      }
+      showToast("模型测速完成：" + okCount + "/" + models.length + " 个可用");
+    } finally {
+      isBenchmarking = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "⚡ 模型测速";
+      }
+    }
+  }
+
   async function testApiConnection() {
     captureApiInputsSilently();
     showToast("正在测试接口连通性，请稍候...");
-    var fallbackNotice = "";
+    var switchNotices = [];
     try {
       var reply = await callLLM("请只回复“连接成功”四个字，不要附加其他内容。", "你是连通性测试助手。", {
         maxOutputTokens: 2048,
-        timeoutMs: 60000,
-        onFallback: function (fromModel, toModel) {
-          fallbackNotice = "模型「" + fromModel + "」404 不可用，已自动回退至 " + toModel + " 并连接成功！";
+        timeoutMs: 90000,
+        silentSwitchToast: true,
+        onModelSwitch: function (fromModel, toModel, reason, msg) {
+          switchNotices.push(msg || (fromModel + " 不可用，已切换至 " + toModel));
         }
       });
       if (reply && reply.trim()) {
-        showToast(fallbackNotice ? ("⚠️ " + fallbackNotice) : "✅ 接口连接成功！", fallbackNotice ? 4500 : 2400);
+        if (switchNotices.length > 0) {
+          showToast("⚠️ " + switchNotices[switchNotices.length - 1] + "（测试已连通）", 4800);
+        } else {
+          showToast("✅ 接口连接成功！当前使用：" + (sessionActualModel || getEffectiveGeminiModel()));
+        }
       } else {
         showToast("已收到响应，但内容为空");
       }
@@ -1475,12 +1872,6 @@
     showToast(val ? "已开启自动记忆提取" : "已关闭自动记忆提取");
   }
 
-  var ENGINE_MODEL_MAP = {
-    flash: "gemini-4-hydrogen",
-    pro: "gemini-4-neon",
-    hardcore: "gemini-4-neon"
-  };
-
   // 引擎与篇幅偏好
   function selectEngine(engineId, cardEl) {
     captureApiInputsSilently();
@@ -1491,18 +1882,6 @@
     if (cardEl) cardEl.classList.add("active");
     if (typeof document === "undefined" || !document.getElementById("game-view") || document.getElementById("game-view").style.display !== "none") {
       persistAutoSave();
-    }
-
-    var mappedModel = ENGINE_MODEL_MAP[engineId];
-    if (mappedModel && apiConfig.providerMode === "gemini" && !(apiConfig.geminiCustomModel || "").trim()) {
-      var selEl = document.getElementById("gemini-model-select");
-      if (!selEl || hasSelectOption(selEl, mappedModel)) {
-        apiConfig.geminiModel = mappedModel;
-        persistApiConfig();
-        syncSettingsUI();
-        showToast("已切换推演引擎（模型同步为 " + mappedModel + "）");
-        return;
-      }
     }
     showToast("已切换推演风格引擎");
   }
@@ -2375,7 +2754,13 @@
         "}"
       ].join("\n");
 
-      var reply = await callLLM("用户一句话设定：" + idea, sysPrompt, { timeoutMs: 120000 });
+      var reply = await callLLM("用户一句话设定：" + idea, sysPrompt, {
+        timeoutMs: 120000,
+        onModelSwitch: function (fromModel, toModel, reason, msg) {
+          if (btn) btn.textContent = "⏳ " + toModel + " 生成世界书中...";
+          showToast("⚠️ " + msg, 3500);
+        }
+      });
       var cleaned = String(reply || "").trim();
       var fence = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
       if (fence) cleaned = fence[1].trim();
@@ -2407,10 +2792,10 @@
 
     if (status === 400) {
       if (errStatus === "INVALID_ARGUMENT" && /api key not valid/i.test(errMsg)) {
-        return "API 密钥无效（400）：请检查 Google AI Studio 密钥是否填写正确或有多余空格。";
+        return "密钥无效（400）：请检查 Google AI Studio 密钥是否填写正确或有多余空格（支持 AIza... 或 AQ....）。";
       }
       if (/API_KEY_INVALID/i.test(JSON.stringify(errData))) {
-        return "API 密钥无效（400）：请确认你粘贴的是有效的 Google AI Studio 密钥。";
+        return "密钥无效（400）：请确认你粘贴的是有效的 Google AI Studio 密钥。";
       }
       if (/User location is not supported/i.test(errMsg) || errStatus === "FAILED_PRECONDITION") {
         return "当前所在网络地区不支持直接调用（400）：请开启或切换支持地区的网络代理（如日本、新加坡、美国节点）。";
@@ -2418,16 +2803,19 @@
       return "请求参数有误（400）：" + (errMsg || "请检查模型 ID 或输入内容");
     }
     if (status === 401 || status === 403) {
-      return "密钥无效或无访问权限（" + status + "）：请核对 Google AI Studio API 密钥及模型权限。";
+      return "密钥无效（" + status + "）：请核对 Google AI Studio API 密钥及模型权限。";
     }
     if (status === 404) {
-      return "模型不存在或已下架（404）：未找到模型「" + modelName + "」，请点击「🔄 刷新可用模型」或切换其他模型。";
+      return "模型已下架或无权限（404）：模型「" + modelName + "」不可用，请点击「🔄 刷新可用模型」或切换其他模型。";
     }
     if (status === 429) {
-      return "API 额度已用完或触发限流（429）：免费额度可能已耗尽或请求过快，请稍后再试或检查 Google AI Studio 配额。";
+      return "免费额度用完或该模型需付费（429）：模型「" + modelName + "」当前免费配额不足或已触发限流，建议切换为 gemini-3-flash-preview / gemini-flash-lite-latest。";
+    }
+    if (status === 503) {
+      return "谷歌服务器繁忙（503）：当前模型负载过高，请稍后重试或切换其他模型。";
     }
     if (status >= 500) {
-      return "Google AI 服务端暂时繁忙或出错（" + status + "）：请稍后点击重试，或尝试切换其他模型。";
+      return "谷歌服务器繁忙或异常（" + status + "）：请稍后点击重试，或尝试切换其他模型。";
     }
     return "接口请求失败（HTTP " + status + "）：" + (errMsg || "未知错误");
   }
@@ -2469,10 +2857,13 @@
       errStatus === "INVALID_ARGUMENT";
   }
 
-  function processGeminiChunkPayload(chunk, targetModel, state, onChunk) {
+  function processGeminiChunkPayload(chunk, targetModel, state, onChunk, onSseData) {
     if (!chunk || typeof chunk !== "object") return;
     if (chunk.error) {
-      throw new Error(formatGeminiError(chunk.error.code || 500, chunk, targetModel));
+      var streamErr = new Error(formatGeminiError(chunk.error.code || 500, chunk, targetModel));
+      streamErr.httpStatus = chunk.error.code || 500;
+      streamErr.errData = chunk;
+      throw streamErr;
     }
     if (chunk.promptFeedback && chunk.promptFeedback.blockReason) {
       throw new Error("请求触发安全过滤（" + chunk.promptFeedback.blockReason + "），请调整输入内容后重试。");
@@ -2480,6 +2871,10 @@
     var candidate = chunk.candidates && chunk.candidates[0];
     if (!candidate) return;
     state.hasCandidate = true;
+    if (!state.notifiedSseData) {
+      state.notifiedSseData = true;
+      if (typeof onSseData === "function") onSseData();
+    }
     if (candidate.finishReason) {
       state.finishReason = candidate.finishReason;
     }
@@ -2497,7 +2892,7 @@
     }
   }
 
-  function consumeGeminiSseEvent(eventBlock, targetModel, state, onChunk) {
+  function consumeGeminiSseEvent(eventBlock, targetModel, state, onChunk, onSseData) {
     var lines = eventBlock.split(/\r?\n/);
     var dataLines = [];
     for (var i = 0; i < lines.length; i++) {
@@ -2515,10 +2910,10 @@
     } catch (e) {
       return;
     }
-    processGeminiChunkPayload(parsed, targetModel, state, onChunk);
+    processGeminiChunkPayload(parsed, targetModel, state, onChunk, onSseData);
   }
 
-  async function sendGeminiStreamRequest(targetModel, apiKey, payload, signal, onChunk) {
+  async function sendGeminiStreamRequest(targetModel, apiKey, payload, signal, onChunk, onSseData) {
     var url = "https://generativelanguage.googleapis.com/v1beta/models/" +
       encodeURIComponent(targetModel) +
       ":streamGenerateContent?alt=sse&key=" +
@@ -2540,7 +2935,8 @@
     var state = {
       replyText: "",
       finishReason: "",
-      hasCandidate: false
+      hasCandidate: false,
+      notifiedSseData: false
     };
 
     if (restRes.body && typeof restRes.body.getReader === "function") {
@@ -2555,7 +2951,7 @@
           buffer = events.pop();
           for (var i = 0; i < events.length; i++) {
             if (events[i].trim()) {
-              consumeGeminiSseEvent(events[i], targetModel, state, onChunk);
+              consumeGeminiSseEvent(events[i], targetModel, state, onChunk, onSseData);
             }
           }
         }
@@ -2565,7 +2961,7 @@
         buffer += decoder.decode();
       }
       if (buffer.trim()) {
-        consumeGeminiSseEvent(buffer, targetModel, state, onChunk);
+        consumeGeminiSseEvent(buffer, targetModel, state, onChunk, onSseData);
       }
     } else {
       var rawText = await restRes.text();
@@ -2574,7 +2970,7 @@
         var blocks = rawText.split(/\r?\n\r?\n/);
         for (var j = 0; j < blocks.length; j++) {
           if (blocks[j].trim()) {
-            consumeGeminiSseEvent(blocks[j], targetModel, state, onChunk);
+            consumeGeminiSseEvent(blocks[j], targetModel, state, onChunk, onSseData);
           }
         }
       } else if (trimmed) {
@@ -2582,10 +2978,10 @@
         try { jsonPayload = JSON.parse(trimmed); } catch (e) {}
         if (Array.isArray(jsonPayload)) {
           for (var k = 0; k < jsonPayload.length; k++) {
-            processGeminiChunkPayload(jsonPayload[k], targetModel, state, onChunk);
+            processGeminiChunkPayload(jsonPayload[k], targetModel, state, onChunk, onSseData);
           }
         } else if (jsonPayload) {
-          processGeminiChunkPayload(jsonPayload, targetModel, state, onChunk);
+          processGeminiChunkPayload(jsonPayload, targetModel, state, onChunk, onSseData);
         }
       }
     }
@@ -2605,12 +3001,18 @@
     return { ok: true, text: replyText };
   }
 
+  function clonePayloadForAttempt(payload) {
+    return JSON.parse(JSON.stringify(payload));
+  }
+
   // 直接调用 REST API（不依赖任何外部 SDK）
   async function callLLM(promptText, sysText, options) {
     options = options || {};
     var timeoutMs = options.timeoutMs || 180000;
     var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var totalTimedOut = false;
     var timerId = controller ? setTimeout(function () {
+      totalTimedOut = true;
       controller.abort();
     }, timeoutMs) : null;
 
@@ -2618,7 +3020,7 @@
       // 1. 自定义 OpenAI 兼容接口
       if (apiConfig.providerMode === "openai") {
         if (!apiConfig.customUrl) {
-          throw new Error("未配置自定义接口的 Base URL，请前往「设置」填写。");
+          throw new Error("未配置自定义接口的接口地址，请前往「设置」填写。");
         }
         var endpoint = apiConfig.customUrl.replace(/\/$/, "") + "/chat/completions";
         var customModel = (apiConfig.customModel || "gpt-4o").trim();
@@ -2655,7 +3057,7 @@
         return content;
       }
 
-      // 2. Google AI Studio 官方流式 SSE REST 接口
+      // 2. Google AI Studio 官方流式 SSE REST 接口（支持自动回退与首字节超时）
       var apiKey = (apiConfig.geminiKey || "").trim();
       if (!apiKey) {
         var missingErr = new Error("未配置 Google AI Studio API 密钥：请先点击右上角「⚙️ 设置」填写你的 API 密钥。");
@@ -2663,8 +3065,7 @@
         throw missingErr;
       }
 
-      var modelName = getEffectiveGeminiModel();
-      var payload = {
+      var basePayload = {
         systemInstruction: { parts: [{ text: sysText }] },
         contents: [{ role: "user", parts: [{ text: promptText }] }],
         generationConfig: {
@@ -2674,55 +3075,200 @@
         }
       };
       if (options.maxOutputTokens) {
-        payload.generationConfig.maxOutputTokens = options.maxOutputTokens;
+        basePayload.generationConfig.maxOutputTokens = options.maxOutputTokens;
       }
 
-      var signal = controller ? controller.signal : undefined;
-      var tried404Fallback = false;
-      var triedStripThinking = false;
-      var attempt;
+      var attemptQueue = buildGeminiAttemptChain(options);
+      var totalSignal = controller ? controller.signal : undefined;
+      var firstByteMs = options.firstByteTimeoutMs || (getFirstByteTimeoutSec() * 1000);
+      var triedModels = [];
 
-      while (true) {
-        attempt = await sendGeminiStreamRequest(modelName, apiKey, payload, signal, options.onChunk);
-        if (attempt.ok) break;
+      for (var qIdx = 0; qIdx < attemptQueue.length; qIdx++) {
+        var modelName = attemptQueue[qIdx];
+        triedModels.push(modelName);
+        if (typeof options.onModelAttempt === "function") {
+          options.onModelAttempt(modelName, qIdx, attemptQueue.slice());
+        }
 
-        if (!tried404Fallback && attempt.status === 404 && modelName.toLowerCase() !== DEFAULT_GEMINI_MODEL) {
-          tried404Fallback = true;
-          var failedModel = modelName;
-          modelName = DEFAULT_GEMINI_MODEL;
-          apiConfig.geminiModel = DEFAULT_GEMINI_MODEL;
-          if ((apiConfig.geminiCustomModel || "").trim()) {
-            apiConfig.geminiCustomModel = "";
+        var attemptPayload = clonePayloadForAttempt(basePayload);
+        var triedStripThinking = false;
+        var modelResultText = null;
+        var shouldSwitchNext = false;
+        var switchReason = "";
+
+        while (true) {
+          var attemptController = typeof AbortController !== "undefined" ? new AbortController() : null;
+          var firstByteTimedOut = false;
+          var sseDataReceived = false;
+          var textChunkReceived = false;
+          var firstByteTimer = null;
+          var onTotalAbort = null;
+
+          if (attemptController) {
+            if (totalSignal) {
+              if (totalSignal.aborted) {
+                totalTimedOut = true;
+                attemptController.abort();
+              } else {
+                onTotalAbort = function () {
+                  totalTimedOut = true;
+                  attemptController.abort();
+                };
+                totalSignal.addEventListener("abort", onTotalAbort, { once: true });
+              }
+            }
+            firstByteTimer = setTimeout(function () {
+              if (!sseDataReceived && !textChunkReceived) {
+                firstByteTimedOut = true;
+                attemptController.abort();
+              }
+            }, firstByteMs);
           }
-          persistApiConfig();
-          syncSettingsUI();
-          showToast("模型「" + failedModel + "」返回 404 不可用，已自动回退至 " + DEFAULT_GEMINI_MODEL, 4500);
+
+          try {
+            var attempt = await sendGeminiStreamRequest(
+              modelName,
+              apiKey,
+              attemptPayload,
+              attemptController ? attemptController.signal : totalSignal,
+              function (partialText) {
+                if (partialText && partialText.length > 0) {
+                  textChunkReceived = true;
+                  sseDataReceived = true;
+                  if (firstByteTimer) {
+                    clearTimeout(firstByteTimer);
+                    firstByteTimer = null;
+                  }
+                }
+                if (typeof options.onChunk === "function") {
+                  options.onChunk(partialText, modelName);
+                }
+              },
+              function () {
+                sseDataReceived = true;
+                if (firstByteTimer) {
+                  clearTimeout(firstByteTimer);
+                  firstByteTimer = null;
+                }
+              }
+            );
+
+            if (attempt.ok) {
+              modelResultText = attempt.text;
+              break;
+            }
+
+            if (!triedStripThinking && attempt.status === 400 && attemptPayload.generationConfig && attemptPayload.generationConfig.thinkingConfig && isThinkingConfigUnsupportedError(attempt.data)) {
+              triedStripThinking = true;
+              delete attemptPayload.generationConfig.thinkingConfig;
+              if (Object.keys(attemptPayload.generationConfig).length === 0) {
+                delete attemptPayload.generationConfig;
+              }
+              continue;
+            }
+
+            var errMsg = formatGeminiError(attempt.status, attempt.data, modelName);
+
+            if (attempt.status === 404) {
+              if (modelName.toLowerCase() === getEffectiveGeminiModel().toLowerCase()) {
+                apiConfig.geminiModel = DEFAULT_GEMINI_MODEL;
+                if ((apiConfig.geminiCustomModel || "").trim()) {
+                  apiConfig.geminiCustomModel = "";
+                }
+                if (sessionActualModel && sessionActualModel.toLowerCase() === modelName.toLowerCase()) {
+                  sessionActualModel = "";
+                }
+                persistApiConfig();
+                syncSettingsUI();
+              }
+              var hasDefaultRemaining = attemptQueue.slice(qIdx + 1).some(function (m) {
+                return m.toLowerCase() === DEFAULT_GEMINI_MODEL.toLowerCase();
+              });
+              if (!hasDefaultRemaining && modelName.toLowerCase() !== DEFAULT_GEMINI_MODEL.toLowerCase()) {
+                attemptQueue.splice(qIdx + 1, 0, DEFAULT_GEMINI_MODEL);
+              }
+              if (qIdx + 1 < attemptQueue.length) {
+                shouldSwitchNext = true;
+                switchReason = "404";
+                break;
+              }
+              throw new Error(errMsg);
+            }
+
+            if (attempt.status === 503 || attempt.status === 429 || attempt.status >= 500) {
+              if (qIdx + 1 < attemptQueue.length) {
+                shouldSwitchNext = true;
+                switchReason = String(attempt.status);
+                break;
+              }
+              throw new Error(errMsg);
+            }
+
+            throw new Error(errMsg);
+          } catch (attemptErr) {
+            if (totalTimedOut || (totalSignal && totalSignal.aborted)) {
+              throw new Error("请求超时（超过 " + Math.round(timeoutMs / 1000) + " 秒）：模型思考时间较长或网络慢，可把思考深度调低或检查代理。");
+            }
+            if (firstByteTimedOut && !textChunkReceived && !sseDataReceived) {
+              if (qIdx + 1 < attemptQueue.length) {
+                shouldSwitchNext = true;
+                switchReason = "首字节超时";
+                break;
+              }
+              throw new Error("首字节响应超时（" + Math.round(firstByteMs / 1000) + " 秒内未收到数据），已尝试候选模型（" + triedModels.join(" → ") + "）。");
+            }
+            if (!textChunkReceived && attemptErr && (attemptErr.httpStatus === 503 || attemptErr.httpStatus === 429 || attemptErr.httpStatus >= 500)) {
+              if (qIdx + 1 < attemptQueue.length) {
+                shouldSwitchNext = true;
+                switchReason = String(attemptErr.httpStatus);
+                break;
+              }
+            }
+            throw attemptErr;
+          } finally {
+            if (firstByteTimer) {
+              clearTimeout(firstByteTimer);
+              firstByteTimer = null;
+            }
+            if (totalSignal && onTotalAbort) {
+              totalSignal.removeEventListener("abort", onTotalAbort);
+            }
+          }
+        }
+
+        if (modelResultText !== null) {
+          if (!options.skipSessionModelUpdate) {
+            sessionActualModel = modelName;
+            updateActualModelLabels();
+          }
+          return modelResultText;
+        }
+
+        if (shouldSwitchNext && qIdx + 1 < attemptQueue.length) {
+          var nextModel = attemptQueue[qIdx + 1];
+          var switchMsg = switchReason === "404"
+            ? (modelName + " 已下架或无权限（404），已自动迁移并切换到 " + nextModel)
+            : (modelName + " 繁忙/额度不足（" + switchReason + "），已自动切换到 " + nextModel);
+          if (!options.silentSwitchToast && typeof document !== "undefined") {
+            showToast("⚠️ " + switchMsg, 4000);
+          }
+          if (typeof options.onModelSwitch === "function") {
+            options.onModelSwitch(modelName, nextModel, switchReason, switchMsg);
+          }
           if (typeof options.onFallback === "function") {
-            options.onFallback(failedModel, modelName);
+            options.onFallback(modelName, nextModel, switchReason, switchMsg);
           }
-          continue;
         }
-
-        if (!triedStripThinking && attempt.status === 400 && payload.generationConfig && payload.generationConfig.thinkingConfig && isThinkingConfigUnsupportedError(attempt.data)) {
-          triedStripThinking = true;
-          delete payload.generationConfig.thinkingConfig;
-          if (Object.keys(payload.generationConfig).length === 0) {
-            delete payload.generationConfig;
-          }
-          continue;
-        }
-
-        throw new Error(formatGeminiError(attempt.status, attempt.data, modelName));
       }
 
-      return attempt.text;
+      throw new Error("所有候选模型均不可用，请稍后重试或运行模型测速。");
     } catch (err) {
-      if (err && err.name === "AbortError") {
+      if (totalTimedOut || (err && err.name === "AbortError")) {
         throw new Error("请求超时（超过 " + Math.round(timeoutMs / 1000) + " 秒）：模型思考时间较长或网络慢，可把思考深度调低或检查代理。");
       }
       if (isNetworkFetchError(err)) {
         if (apiConfig.providerMode === "openai") {
-          throw new Error("网络连接失败：无法访问自定义接口，请检查 Base URL、网络代理或跨域设置。");
+          throw new Error("网络连接失败：无法访问自定义接口，请检查接口地址、网络代理或跨域设置。");
         }
         throw new Error("网络连接失败：无法直连 Google AI 服务器，国内网络环境通常需要开启网络代理（科学上网）。");
       }
@@ -2809,19 +3355,31 @@
     sendBtn.disabled = true;
     sendBtn.textContent = "推演中...";
 
+    var currentAttemptModel = apiConfig.providerMode === "openai"
+      ? (apiConfig.customModel || "gpt-4o")
+      : (sessionActualModel || getEffectiveGeminiModel());
+
     var loadingCard = document.createElement("article");
     loadingCard.className = "story-card";
 
     var loadingMeta = document.createElement("div");
     loadingMeta.className = "card-meta";
-    loadingMeta.innerHTML = "<span>第 " + (gameState.turn + 1) + " 段 · 推演中</span><span>" + escapeHtml(gameState.location) + "</span>";
+    var loadingMetaLeft = document.createElement("span");
+    loadingMetaLeft.textContent = "第 " + (gameState.turn + 1) + " 段 · 推演中（" + currentAttemptModel + "）";
+    var loadingMetaRight = document.createElement("span");
+    loadingMetaRight.textContent = gameState.location;
+    loadingMeta.appendChild(loadingMetaLeft);
+    loadingMeta.appendChild(loadingMetaRight);
     loadingCard.appendChild(loadingMeta);
+
+    var switchLogContainer = document.createElement("div");
+    loadingCard.appendChild(switchLogContainer);
 
     var loadingBody = document.createElement("div");
     var thinkingNotice = document.createElement("div");
     thinkingNotice.style.color = "var(--text-sub)";
     thinkingNotice.style.fontSize = "13.5px";
-    thinkingNotice.textContent = "⏳ 正在思考…（已等待 0 秒）";
+    thinkingNotice.textContent = "⏳ 正在尝试模型：" + currentAttemptModel + " · 正在思考…（已等待 0 秒）";
     loadingBody.appendChild(thinkingNotice);
     loadingCard.appendChild(loadingBody);
 
@@ -2834,7 +3392,7 @@
     var waitTimer = setInterval(function () {
       if (hasStreamText) return;
       waitSeconds += 1;
-      thinkingNotice.textContent = "⏳ 正在思考…（已等待 " + waitSeconds + " 秒）";
+      thinkingNotice.textContent = "⏳ 正在尝试模型：" + currentAttemptModel + " · 正在思考…（已等待 " + waitSeconds + " 秒）";
     }, 1000);
 
     try {
@@ -2844,6 +3402,25 @@
       var prompt = recentContext + "\n\n请紧接以上剧情，推演主角最新行动的结果。";
       var rawReply = await callLLM(prompt, buildSystemInstruction(), {
         timeoutMs: 180000,
+        onModelAttempt: function (mName) {
+          currentAttemptModel = mName;
+          loadingMetaLeft.textContent = "第 " + (gameState.turn + 1) + " 段 · 推演中（" + currentAttemptModel + "）";
+          if (!hasStreamText) {
+            thinkingNotice.textContent = "⏳ 正在尝试模型：" + currentAttemptModel + " · 正在思考…（已等待 " + waitSeconds + " 秒）";
+          }
+        },
+        onModelSwitch: function (fromModel, toModel, reason, msg) {
+          currentAttemptModel = toModel;
+          loadingMetaLeft.textContent = "第 " + (gameState.turn + 1) + " 段 · 推演中（" + toModel + "）";
+          var logLine = document.createElement("div");
+          logLine.className = "loading-switch-log";
+          logLine.textContent = "⚠️ " + msg;
+          switchLogContainer.appendChild(logLine);
+          if (!hasStreamText) {
+            thinkingNotice.textContent = "⏳ 正在尝试模型：" + toModel + " · 正在思考…（已等待 " + waitSeconds + " 秒）";
+          }
+          stream.scrollTop = stream.scrollHeight;
+        },
         onChunk: function (partialText) {
           var visibleText = partialText.replace(/\[STATE\b[\s\S]*$/i, "").replace(/```(?:json)?\s*\{[\s\S]*$/i, "").trim();
           if (!visibleText) return;
@@ -3655,7 +4232,11 @@
     window.toggleKeyVisibility = toggleKeyVisibility;
     window.onGeminiModelSelectChange = onGeminiModelSelectChange;
     window.onGeminiCustomModelInput = onGeminiCustomModelInput;
+    window.onFallbackSettingsChange = onFallbackSettingsChange;
+    window.onFallbackSettingsCommit = onFallbackSettingsCommit;
     window.refreshGeminiModels = refreshGeminiModels;
+    window.benchmarkGeminiModels = benchmarkGeminiModels;
+    window.selectBenchmarkModel = selectBenchmarkModel;
     window.saveGeminiConfig = saveGeminiConfig;
     window.clearGeminiKey = clearGeminiKey;
     window.saveCustomApi = saveCustomApi;
@@ -3765,7 +4346,28 @@
         if (wb) activeWorldbook = wb;
         gameState = mergeGameState(nextState, activeWorldbook);
         return gameState;
-      }
+      },
+      DEFAULT_GEMINI_MODEL: DEFAULT_GEMINI_MODEL,
+      DEFAULT_FALLBACK_CHAIN: DEFAULT_FALLBACK_CHAIN,
+      DEFAULT_FIRST_BYTE_TIMEOUT_SEC: DEFAULT_FIRST_BYTE_TIMEOUT_SEC,
+      loadApiConfig: loadApiConfig,
+      getApiConfig: function () { return apiConfig; },
+      setApiConfig: function (nextCfg) {
+        apiConfig = Object.assign({}, createDefaultApiConfig(), nextCfg || {});
+        apiConfig.firstByteTimeoutSec = normalizeFirstByteTimeoutSec(apiConfig.firstByteTimeoutSec);
+        apiConfig.fallbackChain = Array.isArray(apiConfig.fallbackChain)
+          ? parseFallbackChain(apiConfig.fallbackChain)
+          : parseFallbackChain(DEFAULT_FALLBACK_CHAIN);
+        return apiConfig;
+      },
+      getSessionActualModel: function () { return sessionActualModel; },
+      resetSessionActualModel: function () { sessionActualModel = ""; },
+      parseFallbackChain: parseFallbackChain,
+      buildGeminiAttemptChain: buildGeminiAttemptChain,
+      formatGeminiError: formatGeminiError,
+      callLLM: callLLM,
+      benchmarkSingleGeminiModel: benchmarkSingleGeminiModel,
+      collectBenchmarkCandidateModels: collectBenchmarkCandidateModels
     };
   }
 })();

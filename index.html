@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#FAF8F5">
   <title>万物推演 · 世界书互动剧场</title>
-  <link rel="stylesheet" href="style.css?v=1.1.0">
+  <link rel="stylesheet" href="style.css?v=1.1.1">
 </head>
 
 <body>
@@ -63,7 +63,7 @@
       <div id="worldbook-list" class="wb-list"></div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.1.0</span>
+        <span id="lobby-version-label">当前版本 v1.1.1</span>
         <button class="secondary-btn" type="button" style="min-height:34px;padding:4px 10px;"
           onclick="checkForUpdates(true)">检查更新</button>
       </div>
@@ -94,6 +94,7 @@
         </div>
       </div>
       <div id="status-strip" class="status-strip"></div>
+      <div id="active-model-bar" class="active-model-bar">当前实际使用：gemini-3-flash-preview</div>
     </header>
 
     <!-- 主剧情流 -->
@@ -156,7 +157,7 @@
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.1.0</span>
+        <span id="drawer-version-label">当前版本 v1.1.1</span>
         <button class="secondary-btn" type="button" style="min-height:34px;padding:4px 10px;"
           onclick="checkForUpdates(true)">检查更新</button>
       </div>
@@ -300,7 +301,7 @@
         <div id="gemini-config-panel" class="settings-card">
           <div class="section-label" style="margin-top:0;">🔑 Google AI Studio API 密钥</div>
           <div class="key-input-wrap">
-            <input id="gemini-api-key" type="password" class="field-input" placeholder="粘贴以 AIza 开头的 API 密钥"
+            <input id="gemini-api-key" type="password" class="field-input" placeholder="粘贴 Google AI Studio API 密钥（如 AIza... 或 AQ....）"
               autocomplete="off" spellcheck="false">
             <button id="toggle-key-vis-btn" type="button" class="secondary-btn"
               onclick="toggleKeyVisibility('gemini-api-key', this)">显示</button>
@@ -316,14 +317,21 @@
               Studio</a> 免费申请密钥（国内网络通常需要开启代理）。
           </p>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 6px;flex-wrap:wrap;">
             <div class="section-label" style="margin:0;">🤖 选择 Gemini 模型</div>
-            <button id="refresh-models-btn" type="button" class="secondary-btn"
-              style="min-height:32px;padding:4px 10px;font-size:12px;" onclick="refreshGeminiModels()">🔄
-              刷新可用模型</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button id="refresh-models-btn" type="button" class="secondary-btn"
+                style="min-height:32px;padding:4px 10px;font-size:12px;" onclick="refreshGeminiModels()">🔄
+                刷新可用模型</button>
+              <button id="benchmark-models-btn" type="button" class="secondary-btn"
+                style="min-height:32px;padding:4px 10px;font-size:12px;" onclick="benchmarkGeminiModels()">⚡
+                模型测速</button>
+            </div>
           </div>
           <select id="gemini-model-select" class="field-input" onchange="onGeminiModelSelectChange()">
-            <option value="gemini-4-hydrogen">gemini-4-hydrogen（推荐·免费额度最友好）</option>
+            <option value="gemini-3-flash-preview">gemini-3-flash-preview（推荐 · 免费可用）</option>
+            <option value="gemini-flash-lite-latest">gemini-flash-lite-latest（极速 · 免费可用）</option>
+            <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
             <option value="gemini-4-neon">gemini-4-neon</option>
             <option value="gemini-4-carbon">gemini-4-carbon</option>
             <option value="gemini-flash-latest">gemini-flash-latest</option>
@@ -331,23 +339,50 @@
             <option value="__custom__">手动输入其他模型 ID...</option>
           </select>
 
-          <input id="gemini-model-custom" class="field-input" placeholder="手动输入模型 ID（如 gemini-3.8-flash，留空则使用下拉模型）"
+          <input id="gemini-model-custom" class="field-input" placeholder="手动输入模型 ID（如 gemini-3-flash-preview，留空则使用下拉模型）"
             oninput="onGeminiCustomModelInput()" autocomplete="off" spellcheck="false">
-          <div id="effective-model-label" class="model-active-pill">当前生效模型：gemini-4-hydrogen</div>
+          <div class="model-pills-row">
+            <div id="effective-model-label" class="model-active-pill">首选配置模型：gemini-3-flash-preview</div>
+            <div id="actual-model-label" class="model-active-pill model-actual-pill">当前实际使用：gemini-3-flash-preview</div>
+          </div>
+
+          <div id="model-benchmark-box" class="benchmark-box" style="display:none;">
+            <div id="model-benchmark-summary" class="benchmark-summary">准备测速...</div>
+            <div id="model-benchmark-list" class="benchmark-list"></div>
+          </div>
+
+          <div class="fallback-settings-grid">
+            <div>
+              <div class="section-label" style="margin:10px 0 4px;">⏱️ 首字节超时（秒）</div>
+              <input id="first-byte-timeout-sec" type="number" min="5" max="180" step="1" class="field-input" value="30"
+                oninput="onFallbackSettingsChange()" onchange="onFallbackSettingsCommit()">
+            </div>
+            <div>
+              <div class="section-label" style="margin:10px 0 4px;">🔄 自动回退链（逗号分隔）</div>
+              <input id="fallback-chain-input" type="text" class="field-input"
+                value="gemini-3-flash-preview, gemini-flash-lite-latest"
+                placeholder="例如：gemini-3-flash-preview, gemini-flash-lite-latest"
+                oninput="onFallbackSettingsChange()" onchange="onFallbackSettingsCommit()"
+                autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+          <p class="helper-text">
+            遇 503/500/429 或首字节超时（默认 30 秒内未收到任何 SSE 数据）将自动按「首选模型 → 回退链」去重切换；一旦开始输出文字不再中断（总超时 180 秒）。
+          </p>
         </div>
 
         <!-- 自定义 OpenAI 兼容接口面板 -->
         <div id="openai-config-panel" class="settings-card" style="display:none;">
           <div class="section-label" style="margin-top:0;">🔌 自定义 OpenAI 兼容接口</div>
-          <input id="custom-base-url" class="field-input" placeholder="Base URL (例如 https://api.openai.com/v1)"
+          <input id="custom-base-url" class="field-input" placeholder="接口地址（例如 https://api.openai.com/v1）"
             autocomplete="off" spellcheck="false">
           <div class="key-input-wrap">
-            <input id="custom-api-key" type="password" class="field-input" placeholder="API Key (仅保存在本地浏览器)"
+            <input id="custom-api-key" type="password" class="field-input" placeholder="API 密钥（仅保存在本地浏览器）"
               autocomplete="off" spellcheck="false">
             <button type="button" class="secondary-btn"
               onclick="toggleKeyVisibility('custom-api-key', this)">显示</button>
           </div>
-          <input id="custom-model-id" class="field-input" placeholder="Model ID (例如 gpt-4o / deepseek-chat)"
+          <input id="custom-model-id" class="field-input" placeholder="模型 ID（例如 gpt-4o / deepseek-chat）"
             autocomplete="off" spellcheck="false">
           <div class="btn-row">
             <button type="button" class="primary-btn" onclick="saveCustomApi()">保存并启用此接口</button>
@@ -453,7 +488,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.1.0"></script>
+  <script src="app.js?v=1.1.1"></script>
 </body>
 
 </html>
