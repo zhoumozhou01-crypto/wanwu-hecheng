@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.1",
   "updatedAt": "2026-12-14",
-  "notes": "静态站点初始发布：支持 Google AI Studio REST 调用、多模型选择与手动输入、手机端优化与版本热更新"
+  "notes": "移除已下架的 Gemini 2.5 / 3 Pro 预览版模型，默认模型升级为 gemini-4-hydrogen，支持 Gemini 4 系列与最新别名"
 }
