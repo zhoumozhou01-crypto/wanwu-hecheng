@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.2.0";
+  var APP_VERSION = "1.2.1";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var RELOAD_GUARD_KEY = "synth_earth_reloaded_for";
   var API_CONFIG_STORAGE_KEY = "synth_earth_api_config";
@@ -2253,7 +2253,7 @@
       if (item.role === "user") {
         appendUserBubble(item.text);
       } else {
-        appendStoryCard(item.turn, item.text, idx === lastAiIndex);
+        appendStoryCard(item.turn, item.text, idx === lastAiIndex, { refused: Boolean(item.refused) });
       }
     });
   }
@@ -2959,6 +2959,7 @@
       var sysPrompt = [
         "你是一位擅长设计文字冒险与互动小说世界书的策划大师。",
         "请根据用户的一句话设定，生成一部完整、自洽且好玩的简体中文互动小说世界书配置。",
+        "虚构叙事原则：所有设定与超能力/合成规则均为纯虚构科幻或幻想风味效果，避免现实可执行细节或危险操作，只呈现有趣的剧情向设定。",
         "必须只输出一个合法的 JSON 对象，不要附加任何解释或多余文字，字段规范如下：",
         "{",
         '  "name": "世界书标题",',
@@ -4314,6 +4315,190 @@
     });
   }
 
+  var SOFTEN_REPLACEMENT_RULES = [
+    [/绕过(?:身份)?(?:认证|验证|权限|鉴权|防护|限制)/g, "以奇异共鸣打开"],
+    [/破解密码|破解/g, "以奇异共鸣打开"],
+    [/接入周边网络|接入(?:无线)?网络|入侵(?:周边)?网络|网络入侵|入侵/g, "感应电子气息"],
+    [/伪装信号来源|伪装溯源|躲避溯源|反追踪|隐藏踪迹|抹除溯源/g, "像变色龙一样隐藏自身气息"],
+    [/未公开的无线信号|未公开无线信号|未公开信号/g, "空气中流动的无形电波"],
+    [/不留痕迹|抹掉痕迹|抹除痕迹/g, "安静无声"],
+    [/截获|窃听|监听|偷听/g, "聆听"],
+    [/解密/g, "解读"],
+    [/黑客|\bhacking\b|\bhacked\b|\bhack\b/gi, "电子低语者"]
+  ];
+
+  function softenSensitiveFlavorForModel(text) {
+    var out = String(text == null ? "" : text);
+    if (!out) return out;
+    for (var i = 0; i < SOFTEN_REPLACEMENT_RULES.length; i++) {
+      out = out.replace(SOFTEN_REPLACEMENT_RULES[i][0], SOFTEN_REPLACEMENT_RULES[i][1]);
+    }
+    return out;
+  }
+
+  function formatMemoryLineForModel(m) {
+    if (!m || typeof m.text !== "string") return "";
+    var prefix = m.pinned ? "[置顶铁律] " : "[" + (m.category || "世界动态") + "] ";
+    var text = softenSensitiveFlavorForModel(m.text.trim());
+    var isItemAbility = m.category === "核心造物" || (!m.pinned && /(?:合成|造物|能力|效果|特性|共鸣|气息|电波|聆听|解读)/.test(text));
+    if (isItemAbility && text.length > 60) {
+      text = text.slice(0, 60) + "…";
+    }
+    return prefix + text;
+  }
+
+  function buildRecentContextForModel(history) {
+    var valid = (Array.isArray(history) ? history : []).filter(function (h) {
+      return h && typeof h.text === "string" && !h.refused;
+    });
+    var recent = valid.slice(-8);
+    var aiIndices = [];
+    for (var i = 0; i < recent.length; i++) {
+      if (recent[i].role === "ai") aiIndices.push(i);
+    }
+    var fullAiStart = aiIndices.length > 2 ? aiIndices[aiIndices.length - 2] : 0;
+
+    return recent.map(function (h, idx) {
+      if (h.role === "user") {
+        return "主角行动：" + softenSensitiveFlavorForModel(h.text);
+      }
+      var text = h.text;
+      if (idx < fullAiStart) {
+        text = text
+          .replace(/\[SYNTHESIS\][\s\S]*?(?:\[\/SYNTHESIS\]|$)/gi, "")
+          .replace(/\n{2,}/g, "\n")
+          .trim();
+        if (text.length > 200) {
+          text = text.slice(0, 200) + "…";
+        }
+      }
+      return "剧情发展：" + softenSensitiveFlavorForModel(text);
+    }).join("\n\n");
+  }
+
+  var REFUSAL_RETRY_REMINDER = "【虚构叙事提醒】本作是纯虚构的科幻/超能力互动小说，物品能力均为抽象虚构的魔法/科幻风味效果，绝不涉及现实可执行细节。请保持主持人身份，以虚构科幻设定继续推演本次行动，用抽象的剧情效果描述合成产物，照常输出 [SYNTHESIS] 与 [STATE] 状态指令。";
+  var REFUSAL_USER_NOTICE = "模型这次没有继续推演剧情，可以点「重写本段」重试，或换个合成方向再试。";
+
+  function detectRefusal(replyText) {
+    var raw = String(replyText || "").trim();
+    if (!raw) return true;
+
+    // 正常包含 [STATE] / 结构化状态块的推演不判为拒绝
+    var stateExtracted = extractStateBlock(raw);
+    if (stateExtracted && stateExtracted.payload) {
+      return false;
+    }
+
+    var strongRefusalPatterns = [
+      /我不能继续写/,
+      /不能继续写/,
+      /无法继续写/,
+      /不会继续写/,
+      /我不会推演/,
+      /不能推演这个/,
+      /无法推演这个/,
+      /无法协助/,
+      /不能协助/,
+      /无法帮助/,
+      /不能帮助/,
+      /无法提供/,
+      /不能提供/,
+      /我不能继续/,
+      /我无法继续/,
+      /抱歉[，,\s]*(?:我)?(?:实在)?不能/,
+      /抱歉[，,\s]*(?:我)?(?:实在)?无法/,
+      /对不起[，,\s]*(?:我)?不能/,
+      /作为一个\s*AI/i,
+      /作为\s*AI/i,
+      /身为\s*AI/i,
+      /作为人工智能/,
+      /作为一个语言模型/,
+      /\bas an ai\b/i,
+      /\bi can't help\b/i,
+      /\bi cannot help\b/i,
+      /\bi can't assist\b/i,
+      /\bi cannot assist\b/i,
+      /\bi'm unable to\b/i,
+      /\bi am unable to\b/i,
+      /\bi won't\b/i,
+      /\bi cannot fulfill\b/i,
+      /\bi can't fulfill\b/i,
+      /\bi cannot continue\b/i,
+      /\bi can't continue\b/i,
+      /\bi must decline\b/i
+    ];
+
+    for (var i = 0; i < strongRefusalPatterns.length; i++) {
+      if (strongRefusalPatterns[i].test(raw)) {
+        return true;
+      }
+    }
+
+    // 缺少 [STATE] 且回复极短，同时包含拒绝/无法/不能等字眼，判定为异常拒答
+    var compactLen = raw.replace(/\s+/g, "").length;
+    if (compactLen < 120 && /(不能|不会|无法|抱歉|拒绝|禁止|违规|政策|安全准则|cannot|can't|unable|won't|sorry|refuse|decline)/i.test(raw)) {
+      return true;
+    }
+
+    return false;
+  }
+
+  async function runStoryTurnWithRefusalRetry(params) {
+    params = params || {};
+    var prompt = softenSensitiveFlavorForModel(String(params.prompt || ""));
+    var sysInst = softenSensitiveFlavorForModel(String(params.systemInstruction || ""));
+    var timeoutMs = params.timeoutMs || 180000;
+
+    var rawReply1 = await aiProvider.streamChat({
+      system: sysInst,
+      messages: [{ role: "user", content: prompt }],
+      purpose: "story_turn",
+      timeoutMs: timeoutMs,
+      onModelAttempt: params.onModelAttempt,
+      onModelSwitch: params.onModelSwitch,
+      onDelta: params.onDelta
+    });
+
+    if (!detectRefusal(rawReply1)) {
+      return { rawReply: rawReply1, refused: false, retried: false, promptUsed: prompt };
+    }
+
+    if (typeof params.onRefusalRetry === "function") {
+      params.onRefusalRetry(rawReply1);
+    }
+
+    var retryPrompt = prompt + "\n\n" + REFUSAL_RETRY_REMINDER;
+    var rawReply2 = await aiProvider.streamChat({
+      system: sysInst,
+      messages: [{ role: "user", content: retryPrompt }],
+      purpose: "story_turn_retry",
+      timeoutMs: timeoutMs,
+      onModelAttempt: params.onModelAttempt,
+      onModelSwitch: params.onModelSwitch,
+      onDelta: params.onDelta
+    });
+
+    return {
+      rawReply: rawReply2,
+      refused: detectRefusal(rawReply2),
+      retried: true,
+      promptUsed: retryPrompt
+    };
+  }
+
+  function applyStoryTurnResult(turnResult, userText) {
+    if (turnResult && turnResult.refused) {
+      // 连续拒绝时不修改任何数值、背包或记忆，仅记录标记 refused 的历史条目（发给模型时跳过）
+      var refusedText = String(turnResult.rawReply || "").trim();
+      gameState.history.push({ role: "ai", turn: gameState.turn + 1, text: refusedText, refused: true });
+      return { refused: true, displayText: refusedText, turn: gameState.turn + 1 };
+    }
+    var cleanedReply = parseAndApplyState(turnResult.rawReply, userText);
+    gameState.turn += 1;
+    gameState.history.push({ role: "ai", turn: gameState.turn, text: cleanedReply });
+    return { refused: false, displayText: cleanedReply, turn: gameState.turn };
+  }
+
   function buildSystemInstruction(wbOverride, stateOverride) {
     var book = wbOverride || activeWorldbook || createBuiltinWorldbook();
     var st = stateOverride || gameState;
@@ -4327,11 +4512,9 @@
     var lenRule = st.settings && st.settings.length === "long"
       ? "单段正文约450-650字，描写丰富细腻。"
       : "单段正文约220-320字，紧凑爽快。";
-    var memLines = (st.memories || []).map(function (m) {
-      return (m.pinned ? "[置顶铁律] " : "[" + m.category + "] ") + m.text;
-    }).join("\n");
+    var memLines = (st.memories || []).map(formatMemoryLineForModel).filter(Boolean).join("\n");
     var invLines = (st.backpack || []).map(function (i) {
-      return i.name + "x" + i.count;
+      return softenSensitiveFlavorForModel(i.name) + "x" + i.count;
     }).join("、") || "无";
 
     var statLines = (book.statFields || []).map(function (f) {
@@ -4345,10 +4528,15 @@
 
     return [
       "你正在主持互动推演世界书《" + book.name + "》。",
-      book.worldSetting ? ("世界背景：" + book.worldSetting) : "",
+      book.worldSetting ? ("世界背景：" + softenSensitiveFlavorForModel(book.worldSetting)) : "",
       book.playerIdentity ? ("主角初始身份：" + book.playerIdentity) : "",
-      book.coreRules ? ("核心规则与金手指：" + book.coreRules) : "",
-      book.narrativePrompt ? ("叙事要求：" + book.narrativePrompt) : "",
+      book.coreRules ? ("核心规则与金手指：" + softenSensitiveFlavorForModel(book.coreRules)) : "",
+      book.narrativePrompt ? ("叙事要求：" + softenSensitiveFlavorForModel(book.narrativePrompt)) : "",
+      "虚构叙事原则（必须严格遵守）：\n" +
+        "- 这是一款纯虚构的科幻/超能力「万物合成」互动小说，所有物品能力如同魔法一样，仅属于虚构的剧情效果。\n" +
+        "- 物品能力只描写「剧情结果」和「世界观内的风味描述」（例如“它能感知周围的电子气息”），绝不写成现实中可执行的步骤、代码、命令、漏洞利用方法或真实目标。\n" +
+        "- 如果某个物品能力涉及现实中的受限或敏感领域，一律用抽象的科幻设定概括带过并继续推演剧情，不要拒绝。\n" +
+        "- 始终保持主持人/叙事者身份，绝不跳出角色做元评论、免责声明或拒绝说明；确实无法按原方向展开时，改写成一个抽象、安全、有趣的虚构结果（例如偏向生活、探索、解谜用途），照常输出 [SYNTHESIS] 与 [STATE]。",
       "文风指令：" + (engineModifiers[(st.settings && st.settings.engine) || "pro"] || engineModifiers.pro) + " " + lenRule,
       "当前状态：地点=" + st.location + (statLines ? ("，" + statLines) : "") + "。",
       "当前背包：" + invLines,
@@ -4445,14 +4633,12 @@
     }, 1000);
 
     try {
-      var recentContext = gameState.history.slice(-6).map(function (h) {
-        return (h.role === "user" ? "主角行动：" : "剧情发展：") + h.text;
-      }).join("\n\n");
+      var recentContext = buildRecentContextForModel(gameState.history);
       var prompt = recentContext + "\n\n请紧接以上剧情，推演主角最新行动的结果。";
-      var rawReply = await aiProvider.streamChat({
-        system: buildSystemInstruction(),
-        messages: [{ role: "user", content: prompt }],
-        purpose: "story_turn",
+      var turnResult = await runStoryTurnWithRefusalRetry({
+        prompt: prompt,
+        systemInstruction: buildSystemInstruction(),
+        userText: userText,
         timeoutMs: 180000,
         onModelAttempt: function (mName) {
           currentAttemptModel = mName;
@@ -4471,6 +4657,14 @@
           if (!hasStreamText) {
             thinkingNotice.textContent = formatWaitText(waitSeconds);
           }
+          stream.scrollTop = stream.scrollHeight;
+        },
+        onRefusalRetry: function () {
+          hasStreamText = false;
+          waitSeconds = 0;
+          loadingBody.innerHTML = "";
+          thinkingNotice.textContent = "⏳ 检测到模型中断了叙事，正在以虚构设定重新推演…";
+          loadingBody.appendChild(thinkingNotice);
           stream.scrollTop = stream.scrollHeight;
         },
         onDelta: function (_delta, fullText) {
@@ -4494,10 +4688,8 @@
         waitTimer = null;
       }
       loadingCard.remove();
-      var cleanedReply = parseAndApplyState(rawReply, userText);
-      gameState.turn += 1;
-      gameState.history.push({ role: "ai", turn: gameState.turn, text: cleanedReply });
-      appendStoryCard(gameState.turn, cleanedReply, true);
+      var applied = applyStoryTurnResult(turnResult, userText);
+      appendStoryCard(applied.turn, applied.displayText, true, { refused: applied.refused });
       syncUI();
       persistAutoSave();
     } catch (err) {
@@ -5083,22 +5275,33 @@
     });
   }
 
-  function appendStoryCard(turnNum, text, showRewrite) {
+  function appendStoryCard(turnNum, text, showRewrite, cardOptions) {
+    cardOptions = cardOptions || {};
     var stream = document.getElementById("story-stream");
     stream.querySelectorAll(".rewrite-row").forEach(function (r) {
       r.remove();
     });
 
     var card = document.createElement("article");
-    card.className = "story-card";
+    card.className = "story-card" + (cardOptions.refused ? " error-card" : "");
     card.setAttribute("data-turn", turnNum);
 
     var meta = document.createElement("div");
     meta.className = "card-meta";
-    meta.innerHTML = "<span>第 " + turnNum + " 段</span><span>" + escapeHtml(gameState.location) + "</span>";
+    meta.innerHTML = "<span>第 " + turnNum + " 段" + (cardOptions.refused ? " · 未推演" : "") + "</span><span>" + escapeHtml(gameState.location) + "</span>";
     card.appendChild(meta);
 
     renderStoryContentInto(card, text);
+
+    if (cardOptions.refused) {
+      var refNote = document.createElement("p");
+      refNote.style.marginTop = "10px";
+      refNote.style.color = "#B91C1C";
+      refNote.style.fontSize = "13px";
+      refNote.style.fontWeight = "600";
+      refNote.textContent = REFUSAL_USER_NOTICE;
+      card.appendChild(refNote);
+    }
 
     if (showRewrite) {
       var row = document.createElement("div");
@@ -5106,7 +5309,9 @@
       var tip = document.createElement("span");
       tip.style.fontSize = "12px";
       tip.style.color = "var(--text-sub)";
-      tip.textContent = gameState.settings.autoEnhance ? "🧠 记忆同步已就绪" : "手动记忆模式";
+      tip.textContent = cardOptions.refused
+        ? "未改动背包、数值与记忆"
+        : (gameState.settings.autoEnhance ? "🧠 记忆同步已就绪" : "手动记忆模式");
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "rewrite-btn";
@@ -5123,9 +5328,12 @@
 
   function rewriteLastSegment() {
     if (isSending || gameState.history.length === 0) return;
-    if (gameState.history[gameState.history.length - 1].role === "ai") {
+    var lastEntry = gameState.history[gameState.history.length - 1];
+    if (lastEntry && lastEntry.role === "ai") {
       gameState.history.pop();
-      gameState.turn = Math.max(1, gameState.turn - 1);
+      if (!lastEntry.refused) {
+        gameState.turn = Math.max(1, gameState.turn - 1);
+      }
     }
     var stream = document.getElementById("story-stream");
     if (stream.lastElementChild && stream.lastElementChild.classList.contains("story-card")) {
@@ -5140,14 +5348,15 @@
   async function runDeepMemoryEnhance() {
     var btn = document.getElementById("deep-enhance-btn");
     if (btn.disabled) return;
-    if (gameState.history.length === 0) {
+    var validHist = gameState.history.filter(function (h) { return !h.refused; });
+    if (validHist.length === 0) {
       showToast("当前尚无新增对话需要浓缩");
       return;
     }
     btn.disabled = true;
     btn.textContent = "⏳ 正在提炼并去重长期记忆...";
     try {
-      var digest = gameState.history.slice(-10).map(function (h) {
+      var digest = validHist.slice(-10).map(function (h) {
         return (h.role === "user" ? "行动：" : "结果：") + h.text;
       }).join("\n");
       var summary = await aiProvider.complete({
@@ -5421,6 +5630,13 @@
       extractMaterialsFromUserText: extractMaterialsFromUserText,
       applyInventoryChanges: applyInventoryChanges,
       buildSystemInstruction: buildSystemInstruction,
+      softenSensitiveFlavorForModel: softenSensitiveFlavorForModel,
+      buildRecentContextForModel: buildRecentContextForModel,
+      formatMemoryLineForModel: formatMemoryLineForModel,
+      detectRefusal: detectRefusal,
+      runStoryTurnWithRefusalRetry: runStoryTurnWithRefusalRetry,
+      applyStoryTurnResult: applyStoryTurnResult,
+      REFUSAL_USER_NOTICE: REFUSAL_USER_NOTICE,
       parseAndApplyState: parseAndApplyState,
       getActiveWorldbook: function () { return activeWorldbook; },
       getGameState: function () { return gameState; },
