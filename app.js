@@ -1,12 +1,15 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.0.1";
+  var APP_VERSION = "1.1.0";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var RELOAD_GUARD_KEY = "synth_earth_reloaded_for";
   var API_CONFIG_STORAGE_KEY = "synth_earth_api_config";
-  var AUTOSAVE_STORAGE_KEY = "synth_earth_autosave";
-  var SLOT_STORAGE_PREFIX = "synth_earth_slot_";
+  var WORLDBOOKS_STORAGE_KEY = "synth_earth_worldbooks";
+  var BUILTIN_WORLDBOOK_ID = "wb_modern_synth";
+  var LEGACY_AUTOSAVE_KEY = "synth_earth_autosave";
+  var LEGACY_SLOT_PREFIX = "synth_earth_slot_";
+  var LEGACY_MIGRATED_KEY = "synth_earth_v11_migrated";
 
   var DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
   var PRESET_GEMINI_MODELS = [
@@ -18,25 +21,27 @@
   ];
 
   // 全局异常捕获，避免移动端白屏无提示
-  window.onerror = function (msg) {
-    var banner = document.getElementById("error-banner");
-    var text = document.getElementById("error-text");
-    if (banner && text) {
-      text.textContent = "页面提示：" + msg;
-      banner.style.display = "flex";
-    }
-    return false;
-  };
+  if (typeof window !== "undefined") {
+    window.onerror = function (msg) {
+      var banner = document.getElementById("error-banner");
+      var text = document.getElementById("error-text");
+      if (banner && text) {
+        text.textContent = "页面提示：" + msg;
+        banner.style.display = "flex";
+      }
+      return false;
+    };
 
-  window.addEventListener("unhandledrejection", function (ev) {
-    var reason = ev && ev.reason ? (ev.reason.message || String(ev.reason)) : "未知异步错误";
-    var banner = document.getElementById("error-banner");
-    var text = document.getElementById("error-text");
-    if (banner && text && !banner.dataset.ignoreNext) {
-      text.textContent = "运行异常：" + reason;
-      banner.style.display = "flex";
-    }
-  });
+    window.addEventListener("unhandledrejection", function (ev) {
+      var reason = ev && ev.reason ? (ev.reason.message || String(ev.reason)) : "未知异步错误";
+      var banner = document.getElementById("error-banner");
+      var text = document.getElementById("error-text");
+      if (banner && text && !banner.dataset.ignoreNext) {
+        text.textContent = "运行异常：" + reason;
+        banner.style.display = "flex";
+      }
+    });
+  }
 
   // 安全存储封装（兼容受限环境，优先使用 localStorage）
   var memoryFallback = {};
@@ -64,24 +69,43 @@
     }
   };
 
-  function createDefaultGameState() {
+  function createBuiltinWorldbook() {
     return {
-      turn: 1,
+      id: BUILTIN_WORLDBOOK_ID,
+      builtin: true,
+      name: "现代地球：终极万物合成",
+      summary: "2026年秋，东京浅草桥。视网膜觉醒【终极万物合成系统】，物质、生物、知识与概念皆可100%跨界融合跃迁。",
+      tags: ["现代都市", "黑科技", "万物合成"],
+      playerIdentity: "普通青年",
       location: "东京·台东区·浅草桥",
-      stats: {
-        role: "普通青年",
-        perm: "Lv.1 万物融汇",
-        energy: 100,
-        maxEnergy: 100,
-        money: 5000,
-        shock: 0
-      },
-      backpack: [
+      worldSetting: "2026年真实现代地球，无修仙魔法；主角位于东京·台东区·浅草桥出租屋，周边有老旧五金街与秋叶原二手电子摊。",
+      coreRules: "主角绑定【终极万物合成系统】，凌驾于现代地球物理常规之上：电子废品、合金材料、生物基因、书籍知识乃至抽象概念，世间万物皆可无条件融合，100%合成成功，且必定触发正向跃迁。",
+      narrativePrompt: "保持现代地球真实感与都市烟火气，每次合成后展现造物的具体功能、物理表现与旁观者反差。",
+      openingTitle: "第 1 段 · 序章觉醒",
+      openingSub: "2026 · 东京·台东区·浅草桥",
+      openingText: [
+        "2026年秋，东京台东区浅草桥。高架电车轰隆掠过隅田川畔的老旧街区，空气里混杂着五金机油与便利店关东煮的烟火气。",
+        "就在刚才，你的视网膜深处无声展开了一座淡金色的多维几何光幕——【终极万物合成系统】已绑定成功。不同于任何残缺法则，它凌驾于现代地球的物理常规之上：电子废品、合金材料、生物基因、书籍知识乃至抽象概念，世间万物皆可无条件融合，100% 合成成功，且必定触发正向跃迁。",
+        "你低头扫视着出租屋窄小的桌面与脚边的收纳箱，手头正摆着几样随处可见的物件：两部屏幕碎裂的旧智能手机、一块鼓包老化的老式充电宝，以及一盒从秋叶原旧货摊淘来的报废电路板与铜线。"
+      ].join("\n\n"),
+      initialItems: [
         { name: "旧智能手机", count: 2 },
         { name: "老式充电宝", count: 1 }
       ],
-      npcs: ["佐藤健太（隔壁五金铺老板 · 友善）"],
-      memories: [
+      initialNpcs: ["佐藤健太（隔壁五金铺老板 · 友善）"],
+      statFields: [
+        { key: "role", label: "身份", type: "text", initialValue: "普通青年" },
+        { key: "perm", label: "权限", type: "text", initialValue: "Lv.1 万物融汇" },
+        { key: "energy", label: "充能", type: "number", initialValue: 100, min: 0, max: 100 },
+        { key: "money", label: "资金", type: "number", initialValue: 5000, min: 0, prefix: "¥" },
+        { key: "shock", label: "震动度", type: "number", initialValue: 0, min: 0, max: 100 }
+      ],
+      quickActions: [
+        { label: "⚡ 合成两部旧手机", prompt: "将桌上的两部旧智能手机放入合成光幕，发动终极合成！" },
+        { label: "🔍 搜罗周边素材", prompt: "出门前往浅草桥周边的旧货五金街与二手电子摊，搜罗更多可合成的高价值素材。" },
+        { label: "📊 查看系统面板", prompt: "仔细检视终极万物合成系统的各项隐藏功能，并用老式充电宝和报废电路板做一次跨界融合测试。" }
+      ],
+      initialMemories: [
         {
           id: "m1",
           category: "世界动态",
@@ -95,6 +119,71 @@
           text: "主角状态：位于东京·台东区·浅草桥出租屋，持有两部旧智能手机、老式充电宝与报废电路板。"
         }
       ],
+      updatedAt: "2026-12-14"
+    };
+  }
+
+  function createDefaultWorldbookTemplate() {
+    return {
+      id: "",
+      builtin: false,
+      name: "",
+      summary: "",
+      tags: [],
+      playerIdentity: "无名旅人",
+      location: "初始据点",
+      worldSetting: "",
+      coreRules: "主角可借助随身系统将物品、知识或能力进行融合推演，创造意想不到的新事物。",
+      narrativePrompt: "保持设定逻辑自洽，画面感鲜明，推进自然紧凑。",
+      openingTitle: "第 1 段 · 初入世界",
+      openingSub: "序章",
+      openingText: "",
+      initialItems: [
+        { name: "随身行囊", count: 1 }
+      ],
+      initialNpcs: [],
+      statFields: [
+        { key: "role", label: "身份", type: "text", initialValue: "无名旅人" },
+        { key: "hp", label: "生命", type: "number", initialValue: 100, min: 0, max: 100 },
+        { key: "energy", label: "精力", type: "number", initialValue: 100, min: 0, max: 100 },
+        { key: "money", label: "资金", type: "number", initialValue: 100, min: 0 }
+      ],
+      quickActions: [
+        { label: "⚡ 探索周围", prompt: "观察四周环境，寻找可用线索与材料。" },
+        { label: "🔍 检视自身", prompt: "检查当前状态、背包物品与核心规则能力。" }
+      ],
+      updatedAt: new Date().toISOString().slice(0, 10)
+    };
+  }
+
+  function createDefaultGameState(wb) {
+    var book = wb || activeWorldbook || createBuiltinWorldbook();
+    var stats = {};
+    (book.statFields || []).forEach(function (f) {
+      if (!f || !f.key) return;
+      if (f.type === "number") {
+        var n = Number(f.initialValue);
+        stats[f.key] = !isNaN(n) ? n : 0;
+      } else {
+        stats[f.key] = String(f.initialValue != null ? f.initialValue : "");
+      }
+    });
+    if (book.id === BUILTIN_WORLDBOOK_ID && stats.maxEnergy == null) {
+      stats.maxEnergy = 100;
+    }
+
+    var memories = Array.isArray(book.initialMemories) && book.initialMemories.length
+      ? JSON.parse(JSON.stringify(book.initialMemories))
+      : buildDefaultMemoriesForWorldbook(book);
+
+    return {
+      worldbookId: book.id,
+      turn: 1,
+      location: book.location || "未知地点",
+      stats: stats,
+      backpack: normalizeBackpack(book.initialItems || [], []),
+      npcs: Array.isArray(book.initialNpcs) ? book.initialNpcs.slice() : [],
+      memories: memories,
       history: [],
       settings: {
         engine: "pro",
@@ -102,6 +191,35 @@
         autoEnhance: true
       }
     };
+  }
+
+  function buildDefaultMemoriesForWorldbook(book) {
+    var mems = [];
+    if (book.worldSetting) {
+      mems.push({
+        id: "m_wb_bg",
+        category: "世界动态",
+        pinned: true,
+        text: "世界背景：" + book.worldSetting.slice(0, 260)
+      });
+    }
+    if (book.coreRules) {
+      mems.push({
+        id: "m_wb_rule",
+        category: "世界动态",
+        pinned: true,
+        text: "核心规则：" + book.coreRules.slice(0, 220)
+      });
+    }
+    if (book.playerIdentity || book.location) {
+      mems.push({
+        id: "m_wb_role",
+        category: "世界动态",
+        pinned: true,
+        text: "主角身份：" + (book.playerIdentity || "冒险者") + "；初始坐标：" + (book.location || "初始之地")
+      });
+    }
+    return mems;
   }
 
   function createDefaultApiConfig() {
@@ -117,28 +235,449 @@
     };
   }
 
-  var gameState = createDefaultGameState();
+  var worldbooks = [createBuiltinWorldbook()];
+  var activeWorldbook = worldbooks[0];
+  var gameState = createDefaultGameState(activeWorldbook);
   var apiConfig = createDefaultApiConfig();
   var currentMemFilter = "全部";
   var isSending = false;
   var pendingUpdateVersion = "";
   var startupMigratedFromModel = "";
 
-  function mergeGameState(parsed) {
-    var def = createDefaultGameState();
+  function getWorldbookAutosaveKey(wbId) {
+    return "synth_earth_wb_" + (wbId || BUILTIN_WORLDBOOK_ID) + "_autosave";
+  }
+
+  function getWorldbookSlotKey(wbId, slotNum) {
+    return "synth_earth_wb_" + (wbId || BUILTIN_WORLDBOOK_ID) + "_slot_" + slotNum;
+  }
+
+  // 物品名称规范化与容错匹配工具
+  function toHalfWidth(str) {
+    var s = String(str || "");
+    var out = "";
+    for (var i = 0; i < s.length; i++) {
+      var code = s.charCodeAt(i);
+      if (code === 0x3000) {
+        out += " ";
+      } else if (code >= 0xFF01 && code <= 0xFF5E) {
+        out += String.fromCharCode(code - 0xFF01 + 0x21);
+      } else {
+        out += s.charAt(i);
+      }
+    }
+    return out;
+  }
+
+  function isEmptyItemToken(str) {
+    var s = toHalfWidth(str).trim().toLowerCase();
+    return !s || s === "无" || s === "none" || s === "null" || s === "n/a" || s === "na" || s === "-" || s === "暂无" || s === "无消耗" || s === "未消耗" || s === "无新增";
+  }
+
+  function cleanItemDisplayName(raw) {
+    var s = toHalfWidth(raw).trim();
+    var prev;
+    do {
+      prev = s;
+      s = s.trim().replace(/^["'`“”‘’]+|["'`“”‘’]+$/g, "").trim();
+      if ((s.charAt(0) === "【" && s.charAt(s.length - 1) === "】") ||
+          (s.charAt(0) === "[" && s.charAt(s.length - 1) === "]") ||
+          (s.charAt(0) === "「" && s.charAt(s.length - 1) === "」") ||
+          (s.charAt(0) === "『" && s.charAt(s.length - 1) === "』")) {
+        s = s.slice(1, -1).trim();
+      }
+    } while (s !== prev);
+    s = s.replace(/[【】\[\]]/g, "").replace(/\s+/g, " ").trim();
+    return s;
+  }
+
+  function normalizeItemKey(raw) {
+    return toHalfWidth(raw)
+      .replace(/[\s"'`“”‘’【】\[\]「」『』()（）<>《》·•]/g, "")
+      .toLowerCase();
+  }
+
+  function parseItemEntry(raw) {
+    if (raw && typeof raw === "object") {
+      var objName = cleanItemDisplayName(raw.name || raw.item || raw.title || "");
+      if (isEmptyItemToken(objName)) return null;
+      var rawCount = raw.count != null ? raw.count : (raw.qty != null ? raw.qty : raw.quantity);
+      var objCount = Number(rawCount);
+      return {
+        name: objName,
+        count: (!isNaN(objCount) && objCount > 0) ? Math.floor(objCount) : 1
+      };
+    }
+    var s = toHalfWidth(String(raw || "")).trim();
+    if (isEmptyItemToken(s)) return null;
+
+    var count = 1;
+    s = cleanItemDisplayName(s);
+    if (isEmptyItemToken(s)) return null;
+
+    var tailQtyMatch = s.match(/^(.*?)\s*(?:[（(]\s*)?[xX×*]\s*(\d+)\s*(?:[）)])?\s*$/);
+    if (tailQtyMatch && tailQtyMatch[1] && !isEmptyItemToken(tailQtyMatch[1])) {
+      var parsedTail = parseInt(tailQtyMatch[2], 10);
+      if (parsedTail > 0) {
+        s = tailQtyMatch[1].trim();
+        count = parsedTail;
+      }
+    } else {
+      var headQtyMatch = s.match(/^(\d+)\s*(?:[xX×*]|[个部块把张根条枚只瓶盒份件])\s*(.+)$/);
+      if (headQtyMatch && headQtyMatch[2] && !isEmptyItemToken(headQtyMatch[2])) {
+        var parsedHead = parseInt(headQtyMatch[1], 10);
+        if (parsedHead > 0) {
+          s = headQtyMatch[2].trim();
+          count = parsedHead;
+        }
+      }
+    }
+
+    s = cleanItemDisplayName(s);
+    if (isEmptyItemToken(s)) return null;
+    return { name: s, count: count };
+  }
+
+  function findBackpackMatchIndex(backpack, rawName, exactOnly) {
+    if (!Array.isArray(backpack) || !backpack.length) return -1;
+    var cleaned = cleanItemDisplayName(rawName);
+    var queryKey = normalizeItemKey(cleaned);
+    if (!queryKey || isEmptyItemToken(cleaned)) return -1;
+
+    for (var i = 0; i < backpack.length; i++) {
+      if (backpack[i] && backpack[i].count > 0 && backpack[i].name === cleaned) {
+        return i;
+      }
+    }
+    for (var j = 0; j < backpack.length; j++) {
+      if (backpack[j] && backpack[j].count > 0 && normalizeItemKey(backpack[j].name) === queryKey) {
+        return j;
+      }
+    }
+    if (exactOnly || queryKey.length < 2) return -1;
+
+    var candidates = [];
+    for (var k = 0; k < backpack.length; k++) {
+      if (!backpack[k] || backpack[k].count <= 0) continue;
+      var itemKey = normalizeItemKey(backpack[k].name);
+      if (itemKey.length < 2) continue;
+      var itemInQuery = queryKey.indexOf(itemKey) !== -1;
+      var queryInItem = itemKey.indexOf(queryKey) !== -1;
+      if (itemInQuery || queryInItem) {
+        var minLen = Math.min(itemKey.length, queryKey.length);
+        var maxLen = Math.max(itemKey.length, queryKey.length);
+        if (itemInQuery || (minLen / maxLen >= 0.5)) {
+          candidates.push({
+            index: k,
+            score: (itemInQuery ? 1000 : 0) + minLen
+          });
+        }
+      }
+    }
+    if (candidates.length === 1) return candidates[0].index;
+    if (candidates.length > 1) {
+      candidates.sort(function (a, b) { return b.score - a.score; });
+      if (candidates[0].score > candidates[1].score) {
+        return candidates[0].index;
+      }
+    }
+    return -1;
+  }
+
+  function parseItemList(val, backpack, allowConjSplit) {
+    if (val == null) return [];
+    if (Array.isArray(val)) {
+      var arrOut = [];
+      val.forEach(function (el) {
+        if (typeof el === "string") {
+          arrOut = arrOut.concat(parseItemList(el, backpack, allowConjSplit));
+        } else {
+          var entry = parseItemEntry(el);
+          if (entry) arrOut.push(entry);
+        }
+      });
+      return arrOut;
+    }
+
+    var str = toHalfWidth(String(val)).trim();
+    if (isEmptyItemToken(str)) return [];
+
+    if (str.charAt(0) === "[" && str.charAt(str.length - 1) === "]") {
+      try {
+        var parsedArr = JSON.parse(str);
+        if (Array.isArray(parsedArr)) {
+          return parseItemList(parsedArr, backpack, allowConjSplit);
+        }
+      } catch (e) {}
+    }
+
+    var wholeEntry = parseItemEntry(str);
+    if (wholeEntry && Array.isArray(backpack) && findBackpackMatchIndex(backpack, wholeEntry.name, true) !== -1) {
+      return [wholeEntry];
+    }
+
+    var unwrapped = str;
+    if ((unwrapped.charAt(0) === "[" && unwrapped.charAt(unwrapped.length - 1) === "]") ||
+        (unwrapped.charAt(0) === "【" && unwrapped.charAt(unwrapped.length - 1) === "】")) {
+      unwrapped = unwrapped.slice(1, -1).trim();
+    }
+
+    var parts = unwrapped.split(/\s*(?:\+|、|,|;|；|\||\n)+\s*/);
+    var result = [];
+    parts.forEach(function (part) {
+      var trimmed = part.trim();
+      if (!trimmed || isEmptyItemToken(trimmed)) return;
+      var partEntry = parseItemEntry(trimmed);
+      if (partEntry && Array.isArray(backpack) && findBackpackMatchIndex(backpack, partEntry.name, true) !== -1) {
+        result.push(partEntry);
+        return;
+      }
+      if (allowConjSplit && Array.isArray(backpack) && /[和与&]/.test(trimmed)) {
+        var subParts = trimmed.split(/\s*(?:和|与|&)\s*/);
+        if (subParts.length > 1) {
+          var subEntries = subParts.map(parseItemEntry);
+          var allValid = subEntries.every(function (se) {
+            return se && findBackpackMatchIndex(backpack, se.name, false) !== -1;
+          });
+          if (allValid) {
+            subEntries.forEach(function (se) { result.push(se); });
+            return;
+          }
+        }
+      }
+      if (partEntry) result.push(partEntry);
+    });
+    return result;
+  }
+
+  function normalizeBackpack(list, fallbackList) {
+    if (!Array.isArray(list)) return fallbackList;
+    var out = [];
+    list.forEach(function (entry) {
+      var parsed = parseItemEntry(entry);
+      if (!parsed) return;
+      var existingIdx = findBackpackMatchIndex(out, parsed.name, true);
+      if (existingIdx !== -1) {
+        out[existingIdx].count += parsed.count;
+      } else {
+        out.push({ name: parsed.name, count: parsed.count });
+      }
+    });
+    return out;
+  }
+
+  function sanitizeStatKey(rawKey, usedKeys, idx) {
+    var base = String(rawKey || "").trim().replace(/[^a-zA-Z0-9_]/g, "");
+    if (!base) base = "stat_" + (idx + 1);
+    var candidate = base;
+    var suffix = 2;
+    while (usedKeys[candidate]) {
+      candidate = base + "_" + suffix;
+      suffix += 1;
+    }
+    usedKeys[candidate] = true;
+    return candidate;
+  }
+
+  function normalizeStatFields(fields, fallbackFields) {
+    var list = Array.isArray(fields) ? fields : [];
+    var usedKeys = {};
+    var out = [];
+    list.forEach(function (f, idx) {
+      if (!f || typeof f !== "object") return;
+      var label = String(f.label || f.name || "").trim();
+      if (!label) return;
+      var type = String(f.type || "").toLowerCase() === "number" || typeof f.initialValue === "number" ? "number" : "text";
+      var key = sanitizeStatKey(f.key, usedKeys, idx);
+      var item = {
+        key: key,
+        label: label,
+        type: type,
+        initialValue: type === "number" ? (isNaN(Number(f.initialValue)) ? 0 : Number(f.initialValue)) : String(f.initialValue != null ? f.initialValue : "")
+      };
+      if (type === "number") {
+        if (f.min !== undefined && f.min !== "" && !isNaN(Number(f.min))) item.min = Number(f.min);
+        if (f.max !== undefined && f.max !== "" && !isNaN(Number(f.max))) item.max = Number(f.max);
+        if (f.prefix) item.prefix = String(f.prefix);
+        if (f.unit) item.unit = String(f.unit);
+      }
+      out.push(item);
+    });
+    if (out.length === 0 && Array.isArray(fallbackFields) && fallbackFields.length > 0) {
+      return JSON.parse(JSON.stringify(fallbackFields));
+    }
+    return out;
+  }
+
+  function normalizeQuickActions(actions, book) {
+    var out = [];
+    if (Array.isArray(actions)) {
+      actions.forEach(function (a) {
+        if (!a || typeof a !== "object") return;
+        var label = String(a.label || "").trim();
+        var prompt = String(a.prompt || "").trim();
+        if (label && prompt) {
+          out.push({ label: label, prompt: prompt });
+        }
+      });
+    }
+    if (out.length === 0 && book) {
+      var firstTwo = (book.initialItems || []).slice(0, 2).map(function (it) { return it.name; }).filter(Boolean);
+      if (firstTwo.length >= 2) {
+        out.push({
+          label: "⚡ 合成初始物品",
+          prompt: "将背包中的 [" + firstTwo.join(" + ") + "] 投入融合，发动能力！"
+        });
+      }
+      out.push({
+        label: "🔍 探索四周环境",
+        prompt: "打量周围的「" + (book.location || "当前区域") + "」，搜集线索与可用素材。"
+      });
+      out.push({
+        label: "📊 检视当前状态",
+        prompt: "仔细检视自身能力、随身物品与周围局势。"
+      });
+    }
+    return out;
+  }
+
+  function normalizeWorldbook(raw, forceNewId) {
+    var base = createDefaultWorldbookTemplate();
+    if (!raw || typeof raw !== "object") return createBuiltinWorldbook();
+    var isBuiltin = !forceNewId && raw.id === BUILTIN_WORLDBOOK_ID;
+    var fallback = isBuiltin ? createBuiltinWorldbook() : base;
+    var id = forceNewId
+      ? ("wb_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6))
+      : (String(raw.id || "").trim() || ("wb_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6)));
+
+    var tags = [];
+    if (Array.isArray(raw.tags)) {
+      tags = raw.tags.map(function (t) { return String(t || "").trim(); }).filter(Boolean);
+    } else if (typeof raw.tags === "string") {
+      tags = raw.tags.split(/[,，、\s]+/).map(function (t) { return t.trim(); }).filter(Boolean);
+    }
+    if (tags.length === 0 && fallback.tags.length) tags = fallback.tags.slice();
+
+    var statFields = normalizeStatFields(raw.statFields, fallback.statFields);
+    var playerIdentity = String(raw.playerIdentity || "").trim() || fallback.playerIdentity;
+    // 若角色字段首项是身份类文本且与 playerIdentity 同步
+    if (statFields.length > 0 && statFields[0].key === "role" && !raw.statFields) {
+      statFields[0].initialValue = playerIdentity;
+    }
+
+    var normalized = {
+      id: id,
+      builtin: isBuiltin && Boolean(raw.builtin !== false),
+      name: String(raw.name || "").trim() || fallback.name || "未命名世界书",
+      summary: String(raw.summary || "").trim() || fallback.summary || "自定义互动推演世界",
+      tags: tags,
+      playerIdentity: playerIdentity,
+      location: String(raw.location || "").trim() || fallback.location || "初始之地",
+      worldSetting: String(raw.worldSetting || "").trim() || fallback.worldSetting || "",
+      coreRules: String(raw.coreRules || "").trim() || fallback.coreRules || "",
+      narrativePrompt: String(raw.narrativePrompt || "").trim() || fallback.narrativePrompt || "",
+      openingTitle: String(raw.openingTitle || "").trim() || fallback.openingTitle || "第 1 段 · 序章",
+      openingSub: String(raw.openingSub || "").trim() || (String(raw.location || "").trim() || fallback.openingSub || "初入世界"),
+      openingText: String(raw.openingText || "").trim() || fallback.openingText || "你的冒险由此展开。",
+      initialItems: normalizeBackpack(raw.initialItems, fallback.initialItems),
+      initialNpcs: Array.isArray(raw.initialNpcs)
+        ? raw.initialNpcs.map(function (n) { return String(n || "").trim(); }).filter(Boolean)
+        : (fallback.initialNpcs || []).slice(),
+      statFields: statFields,
+      quickActions: [],
+      initialMemories: Array.isArray(raw.initialMemories) && raw.initialMemories.length
+        ? raw.initialMemories.filter(function (m) { return m && typeof m.text === "string"; })
+        : (isBuiltin ? fallback.initialMemories : undefined),
+      updatedAt: String(raw.updatedAt || "").trim() || new Date().toISOString().slice(0, 10)
+    };
+    normalized.quickActions = normalizeQuickActions(raw.quickActions, normalized);
+    return normalized;
+  }
+
+  function loadWorldbooks() {
+    var raw = safeStore.get(WORLDBOOKS_STORAGE_KEY);
+    if (raw) {
+      try {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          worldbooks = parsed.map(function (w) { return normalizeWorldbook(w, false); });
+          return worldbooks;
+        }
+      } catch (e) {}
+    }
+    worldbooks = [createBuiltinWorldbook()];
+    persistWorldbooks();
+    return worldbooks;
+  }
+
+  function persistWorldbooks() {
+    safeStore.set(WORLDBOOKS_STORAGE_KEY, JSON.stringify(worldbooks));
+  }
+
+  function getWorldbookById(id) {
+    for (var i = 0; i < worldbooks.length; i++) {
+      if (worldbooks[i].id === id) return worldbooks[i];
+    }
+    return null;
+  }
+
+  function migrateLegacySavesIfNeeded() {
+    if (safeStore.get(LEGACY_MIGRATED_KEY) === "1") return false;
+    var builtinWb = getWorldbookById(BUILTIN_WORLDBOOK_ID) || createBuiltinWorldbook();
+    var migratedAny = false;
+
+    var oldAuto = safeStore.get(LEGACY_AUTOSAVE_KEY);
+    var targetAutoKey = getWorldbookAutosaveKey(BUILTIN_WORLDBOOK_ID);
+    if (oldAuto && !safeStore.get(targetAutoKey)) {
+      try {
+        var parsedAuto = JSON.parse(oldAuto);
+        if (parsedAuto && typeof parsedAuto === "object") {
+          migrateLegacyCustomSettings(parsedAuto);
+          var mergedAuto = mergeGameState(parsedAuto, builtinWb);
+          safeStore.set(targetAutoKey, JSON.stringify(mergedAuto));
+          migratedAny = true;
+        }
+      } catch (e) {}
+    }
+
+    for (var s = 1; s <= 3; s++) {
+      var oldSlot = safeStore.get(LEGACY_SLOT_PREFIX + s);
+      var targetSlotKey = getWorldbookSlotKey(BUILTIN_WORLDBOOK_ID, s);
+      if (oldSlot && !safeStore.get(targetSlotKey)) {
+        try {
+          var parsedSlot = JSON.parse(oldSlot);
+          if (parsedSlot && typeof parsedSlot === "object") {
+            var mergedSlot = mergeGameState(parsedSlot, builtinWb);
+            safeStore.set(targetSlotKey, JSON.stringify(mergedSlot));
+            migratedAny = true;
+          }
+        } catch (e) {}
+      }
+    }
+
+    safeStore.set(LEGACY_MIGRATED_KEY, "1");
+    return migratedAny;
+  }
+
+  function mergeGameState(parsed, wb) {
+    var book = wb || activeWorldbook || getWorldbookById((parsed && parsed.worldbookId) || "") || createBuiltinWorldbook();
+    var def = createDefaultGameState(book);
     if (!parsed || typeof parsed !== "object") return def;
-    var mergedStats = Object.assign({}, def.stats, parsed.stats || {});
-    var mergedSettings = Object.assign({}, def.settings, parsed.settings || {});
+    var cleanStats = (parsed.stats && typeof parsed.stats === "object") ? parsed.stats : {};
+    var mergedStats = Object.assign({}, def.stats, cleanStats);
+    var cleanSettings = (parsed.settings && typeof parsed.settings === "object") ? parsed.settings : {};
+    var mergedSettings = Object.assign({}, def.settings, cleanSettings);
     // 不把密钥留在 gameState 中
     delete mergedSettings.customKey;
     return {
+      worldbookId: book.id,
       turn: typeof parsed.turn === "number" && parsed.turn >= 1 ? parsed.turn : def.turn,
       location: typeof parsed.location === "string" && parsed.location ? parsed.location : def.location,
       stats: mergedStats,
-      backpack: Array.isArray(parsed.backpack) ? parsed.backpack : def.backpack,
-      npcs: Array.isArray(parsed.npcs) ? parsed.npcs : def.npcs,
-      memories: Array.isArray(parsed.memories) ? parsed.memories : def.memories,
-      history: Array.isArray(parsed.history) ? parsed.history : [],
+      backpack: normalizeBackpack(parsed.backpack, def.backpack),
+      npcs: Array.isArray(parsed.npcs) ? parsed.npcs.filter(function (n) { return typeof n === "string" && n.trim(); }) : def.npcs,
+      memories: Array.isArray(parsed.memories) ? parsed.memories.filter(function (m) { return m && typeof m === "object" && typeof m.text === "string"; }) : def.memories,
+      history: Array.isArray(parsed.history) ? parsed.history.filter(function (h) { return h && typeof h === "object" && typeof h.text === "string"; }) : [],
       settings: mergedSettings
     };
   }
@@ -227,6 +766,7 @@
   }
 
   function showToast(msg, durationMs) {
+    if (typeof document === "undefined") return;
     var t = document.getElementById("toast");
     if (!t) return;
     t.textContent = msg;
@@ -289,13 +829,65 @@
     return normalizeGeminiModelId(model);
   }
 
+  function renderStatusStrip() {
+    if (typeof document === "undefined") return;
+    var strip = document.getElementById("status-strip");
+    if (!strip) return;
+    strip.innerHTML = "";
+    var book = activeWorldbook || createBuiltinWorldbook();
+    var fields = Array.isArray(book.statFields) ? book.statFields : [];
+    fields.forEach(function (f) {
+      if (!f || !f.key) return;
+      var val = gameState.stats && gameState.stats[f.key] !== undefined ? gameState.stats[f.key] : f.initialValue;
+      var displayVal;
+      if (f.type === "number") {
+        var num = Number(val);
+        if (isNaN(num)) num = 0;
+        var maxVal = (f.key === "energy" && gameState.stats && gameState.stats.maxEnergy != null)
+          ? gameState.stats.maxEnergy
+          : f.max;
+        if (maxVal !== undefined && maxVal !== null && maxVal !== "") {
+          displayVal = num + "/" + maxVal;
+        } else if (f.prefix) {
+          displayVal = f.prefix + num.toLocaleString();
+        } else {
+          displayVal = num.toLocaleString() + (f.unit || "");
+        }
+      } else {
+        displayVal = String(val != null ? val : "");
+      }
+      var pill = document.createElement("span");
+      pill.className = "stat-pill";
+      pill.innerHTML = escapeHtml(f.label) + " <b>" + escapeHtml(displayVal) + "</b>";
+      strip.appendChild(pill);
+    });
+  }
+
+  function renderQuickChips() {
+    if (typeof document === "undefined") return;
+    var container = document.getElementById("quick-chips");
+    if (!container) return;
+    container.innerHTML = "";
+    var book = activeWorldbook || createBuiltinWorldbook();
+    var actions = normalizeQuickActions(book.quickActions, book);
+    actions.forEach(function (act) {
+      var btn = document.createElement("button");
+      btn.className = "chip-btn";
+      btn.type = "button";
+      btn.textContent = act.label;
+      btn.onclick = function () {
+        fillAndSend(act.prompt);
+      };
+      container.appendChild(btn);
+    });
+  }
+
   function syncUI() {
-    document.getElementById("header-sub").textContent = "第" + gameState.turn + "段 · " + gameState.location;
-    document.getElementById("stat-role").textContent = gameState.stats.role;
-    document.getElementById("stat-perm").textContent = gameState.stats.perm;
-    document.getElementById("stat-energy").textContent = gameState.stats.energy + "/" + gameState.stats.maxEnergy;
-    document.getElementById("stat-money").textContent = "¥" + Number(gameState.stats.money).toLocaleString();
-    document.getElementById("stat-shock").textContent = gameState.stats.shock + "/100";
+    var titleEl = document.getElementById("game-title");
+    if (titleEl && activeWorldbook) titleEl.textContent = activeWorldbook.name;
+    var subEl = document.getElementById("header-sub");
+    if (subEl) subEl.textContent = "第" + gameState.turn + "段 · " + gameState.location;
+    renderStatusStrip();
     renderDrawer();
     renderMemoryList();
     syncSettingsUI();
@@ -396,23 +988,33 @@
 
   function updateApiStatusBadge() {
     var badge = document.getElementById("api-status-badge");
-    if (!badge) return;
+    var lobbyHint = document.getElementById("lobby-api-hint");
+    var hasConfig = false;
     if (apiConfig.providerMode === "openai") {
-      if (apiConfig.customUrl) {
-        badge.className = "status-badge status-badge-green";
-        badge.textContent = "● 已启用自定义 OpenAI 接口 · 模型：" + (apiConfig.customModel || "gpt-4o");
-      } else {
-        badge.className = "status-badge status-badge-warn";
-        badge.textContent = "● 已切换自定义接口，但尚未填写 Base URL";
+      hasConfig = Boolean(apiConfig.customUrl);
+      if (badge) {
+        if (hasConfig) {
+          badge.className = "status-badge status-badge-green";
+          badge.textContent = "● 已启用自定义 OpenAI 接口 · 模型：" + (apiConfig.customModel || "gpt-4o");
+        } else {
+          badge.className = "status-badge status-badge-warn";
+          badge.textContent = "● 已切换自定义接口，但尚未填写 Base URL";
+        }
       }
     } else {
-      if (apiConfig.geminiKey) {
-        badge.className = "status-badge status-badge-green";
-        badge.textContent = "● 已配置 Google AI Studio 密钥（本地保存）· 模型：" + getEffectiveGeminiModel();
-      } else {
-        badge.className = "status-badge status-badge-warn";
-        badge.textContent = "● 未配置 Google AI Studio 密钥 · 请在下方填写后开始推演";
+      hasConfig = Boolean(apiConfig.geminiKey);
+      if (badge) {
+        if (hasConfig) {
+          badge.className = "status-badge status-badge-green";
+          badge.textContent = "● 已配置 Google AI Studio 密钥（本地保存）· 模型：" + getEffectiveGeminiModel();
+        } else {
+          badge.className = "status-badge status-badge-warn";
+          badge.textContent = "● 未配置 Google AI Studio 密钥 · 请在下方填写后开始推演";
+        }
       }
+    }
+    if (lobbyHint) {
+      lobbyHint.style.display = hasConfig ? "none" : "flex";
     }
   }
 
@@ -685,6 +1287,14 @@
     document.getElementById("drawer-location").textContent = gameState.location;
     var bp = document.getElementById("backpack-list");
     bp.innerHTML = "";
+    if (!gameState.backpack.length) {
+      var emptyDiv = document.createElement("div");
+      emptyDiv.style.fontSize = "12.5px";
+      emptyDiv.style.color = "var(--text-sub)";
+      emptyDiv.style.padding = "4px 0";
+      emptyDiv.textContent = "背包暂无物品";
+      bp.appendChild(emptyDiv);
+    }
     gameState.backpack.forEach(function (item) {
       var label = document.createElement("label");
       label.className = "inv-item";
@@ -727,17 +1337,18 @@
 
   function addManualItem() {
     var inp = document.getElementById("new-item-input");
-    var name = inp.value.trim();
-    if (!name) return;
-    var existing = gameState.backpack.find(function (i) {
-      return i.name === name;
-    });
-    if (existing) existing.count += 1;
-    else gameState.backpack.push({ name: name, count: 1 });
+    var parsed = parseItemEntry(inp.value);
+    if (!parsed) return;
+    var idx = findBackpackMatchIndex(gameState.backpack, parsed.name, true);
+    if (idx !== -1) {
+      gameState.backpack[idx].count += parsed.count;
+    } else {
+      gameState.backpack.push({ name: parsed.name, count: parsed.count });
+    }
     inp.value = "";
     renderDrawer();
     persistAutoSave();
-    showToast("已收纳：" + name);
+    showToast("已收纳：" + parsed.name + (parsed.count > 1 ? " x" + parsed.count : ""));
   }
 
   // 记忆系统
@@ -878,7 +1489,9 @@
       c.classList.remove("active");
     });
     if (cardEl) cardEl.classList.add("active");
-    persistAutoSave();
+    if (typeof document === "undefined" || !document.getElementById("game-view") || document.getElementById("game-view").style.display !== "none") {
+      persistAutoSave();
+    }
 
     var mappedModel = ENGINE_MODEL_MAP[engineId];
     if (mappedModel && apiConfig.providerMode === "gemini" && !(apiConfig.geminiCustomModel || "").trim()) {
@@ -898,29 +1511,34 @@
     gameState.settings.length = len;
     document.getElementById("len-short").classList.toggle("active", len === "short");
     document.getElementById("len-long").classList.toggle("active", len === "long");
-    persistAutoSave();
+    if (typeof document === "undefined" || !document.getElementById("game-view") || document.getElementById("game-view").style.display !== "none") {
+      persistAutoSave();
+    }
   }
 
-  // 存档与导入导出（保存于 localStorage，不丢失且不导出密钥）
+  // 存档与导入导出（按世界书 ID 分开保存于 localStorage，互不干扰，不导出密钥）
   function persistAutoSave() {
-    safeStore.set(AUTOSAVE_STORAGE_KEY, JSON.stringify(gameState));
+    var wbId = (activeWorldbook && activeWorldbook.id) || gameState.worldbookId || BUILTIN_WORLDBOOK_ID;
+    safeStore.set(getWorldbookAutosaveKey(wbId), JSON.stringify(gameState));
   }
 
   function saveSlot(num) {
-    safeStore.set(SLOT_STORAGE_PREFIX + num, JSON.stringify(gameState));
-    showToast("已保存至存档槽 " + num);
+    var wbId = (activeWorldbook && activeWorldbook.id) || gameState.worldbookId || BUILTIN_WORLDBOOK_ID;
+    safeStore.set(getWorldbookSlotKey(wbId, num), JSON.stringify(gameState));
+    showToast("已保存至当前世界书存档槽 " + num);
   }
 
   function loadSlot(num) {
-    var raw = safeStore.get(SLOT_STORAGE_PREFIX + num);
+    var wbId = (activeWorldbook && activeWorldbook.id) || gameState.worldbookId || BUILTIN_WORLDBOOK_ID;
+    var raw = safeStore.get(getWorldbookSlotKey(wbId, num));
     if (!raw) {
-      showToast("存档槽 " + num + " 为空");
+      showToast("当前世界书存档槽 " + num + " 为空");
       return;
     }
     try {
       var parsed = JSON.parse(raw);
       migrateLegacyCustomSettings(parsed);
-      gameState = mergeGameState(parsed);
+      gameState = mergeGameState(parsed, activeWorldbook);
       rebuildStreamFromHistory();
       syncUI();
       persistAutoSave();
@@ -967,7 +1585,7 @@
       var parsed = JSON.parse(raw);
       if (parsed && parsed.stats) {
         migrateLegacyCustomSettings(parsed);
-        gameState = mergeGameState(parsed);
+        gameState = mergeGameState(parsed, activeWorldbook);
         rebuildStreamFromHistory();
         syncUI();
         persistAutoSave();
@@ -982,22 +1600,44 @@
   }
 
   function resetCurrentGame() {
-    if (!window.confirm("确定要重开新局吗？当前未存入存档槽的进度将被重置，API 密钥和存档槽不会受影响。")) {
+    if (!window.confirm("确定要重开当前世界书吗？当前未存入存档槽的进度将被重置，API 密钥、其他世界书及存档槽不会受影响。")) {
       return;
     }
-    gameState = createDefaultGameState();
+    gameState = createDefaultGameState(activeWorldbook);
     rebuildStreamFromHistory();
     syncUI();
     persistAutoSave();
     closeOverlay("drawer-overlay");
-    showToast("已重置为初始开局状态");
+    showToast("已重置当前世界书为初始状态");
+  }
+
+  function buildOpeningStoryCard(book) {
+    var card = document.createElement("article");
+    card.className = "story-card";
+    card.setAttribute("data-turn", "1");
+
+    var meta = document.createElement("div");
+    meta.className = "card-meta";
+    meta.innerHTML = "<span>" + escapeHtml(book.openingTitle || "第 1 段 · 序章") + "</span><span>" + escapeHtml(book.openingSub || book.location || "") + "</span>";
+    card.appendChild(meta);
+
+    var opening = String(book.openingText || "").trim() || "你的冒险由此展开。";
+    opening.split(/\n+/).forEach(function (para) {
+      var trimmed = para.trim();
+      if (!trimmed) return;
+      var p = document.createElement("p");
+      p.textContent = trimmed;
+      card.appendChild(p);
+    });
+    return card;
   }
 
   function rebuildStreamFromHistory() {
     var stream = document.getElementById("story-stream");
-    var firstCard = stream.querySelector('[data-turn="1"]');
+    if (!stream) return;
     stream.innerHTML = "";
-    if (firstCard) stream.appendChild(firstCard);
+    var book = activeWorldbook || createBuiltinWorldbook();
+    stream.appendChild(buildOpeningStoryCard(book));
 
     var history = gameState.history || [];
     var lastAiIndex = -1;
@@ -1015,6 +1655,748 @@
         appendStoryCard(item.turn, item.text, idx === lastAiIndex);
       }
     });
+  }
+
+  // 世界书大厅、创建/编辑、复制/删除、导入/导出（兼容 SillyTavern JSON）
+  function getWorldbookSaveSummary(wbId) {
+    var raw = safeStore.get(getWorldbookAutosaveKey(wbId));
+    if (!raw) return "尚未开局 · 点击开始新冒险";
+    try {
+      var parsed = JSON.parse(raw);
+      var turn = (parsed && parsed.turn) || 1;
+      var count = Array.isArray(parsed && parsed.backpack) ? parsed.backpack.length : 0;
+      if (turn <= 1 && (!parsed.history || parsed.history.length === 0)) {
+        return "尚未推进剧情 · 背包 " + count + " 种物品";
+      }
+      return "已推演至第 " + turn + " 段 · 背包 " + count + " 种物品";
+    } catch (e) {
+      return "已有本地存档";
+    }
+  }
+
+  function renderLobby() {
+    if (typeof document === "undefined") return;
+    var list = document.getElementById("worldbook-list");
+    if (!list) return;
+    list.innerHTML = "";
+
+    var restoreBtn = document.getElementById("restore-builtin-btn");
+    if (restoreBtn) {
+      restoreBtn.style.display = getWorldbookById(BUILTIN_WORLDBOOK_ID) ? "none" : "inline-flex";
+    }
+
+    var verLabel = document.getElementById("lobby-version-label");
+    if (verLabel) verLabel.textContent = "当前版本 v" + APP_VERSION;
+
+    if (worldbooks.length === 0) {
+      list.innerHTML = '<div class="mem-item" style="text-align:center;color:var(--text-sub);padding:24px;">暂无世界书，请点击上方「创建世界书」或「导入 JSON」。</div>';
+      return;
+    }
+
+    worldbooks.forEach(function (wb) {
+      var card = document.createElement("div");
+      card.className = "wb-card";
+
+      var head = document.createElement("div");
+      head.className = "wb-card-head";
+      var title = document.createElement("div");
+      title.className = "wb-card-title";
+      title.textContent = wb.name;
+      var badge = document.createElement("span");
+      badge.className = "wb-badge" + (wb.builtin ? " wb-badge-builtin" : "");
+      badge.textContent = wb.builtin ? "内置" : "自定义";
+      head.appendChild(title);
+      head.appendChild(badge);
+      card.appendChild(head);
+
+      var summary = document.createElement("div");
+      summary.className = "wb-card-summary";
+      summary.textContent = wb.summary || "暂无简介";
+      card.appendChild(summary);
+
+      var tagsBox = document.createElement("div");
+      tagsBox.className = "wb-tags";
+      (wb.tags || []).forEach(function (tag) {
+        var pill = document.createElement("span");
+        pill.className = "wb-tag";
+        pill.textContent = tag;
+        tagsBox.appendChild(pill);
+      });
+      card.appendChild(tagsBox);
+
+      var saveMeta = document.createElement("div");
+      saveMeta.className = "wb-save-meta";
+      saveMeta.textContent = "💾 " + getWorldbookSaveSummary(wb.id);
+      card.appendChild(saveMeta);
+
+      var actions = document.createElement("div");
+      actions.className = "wb-actions";
+
+      var playBtn = document.createElement("button");
+      playBtn.type = "button";
+      playBtn.className = "primary-btn";
+      var hasProgress = Boolean(safeStore.get(getWorldbookAutosaveKey(wb.id)));
+      playBtn.textContent = hasProgress ? "▶ 继续推演" : "▶ 开始冒险";
+      playBtn.onclick = function () { enterWorldbook(wb.id); };
+      actions.appendChild(playBtn);
+
+      var sub = document.createElement("div");
+      sub.className = "wb-sub-actions";
+
+      var editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "wb-mini-btn";
+      editBtn.textContent = "编辑";
+      editBtn.onclick = function () { openWorldbookEditor(wb.id); };
+
+      var dupBtn = document.createElement("button");
+      dupBtn.type = "button";
+      dupBtn.className = "wb-mini-btn";
+      dupBtn.textContent = "复制";
+      dupBtn.onclick = function () { duplicateWorldbook(wb.id); };
+
+      var expBtn = document.createElement("button");
+      expBtn.type = "button";
+      expBtn.className = "wb-mini-btn";
+      expBtn.textContent = "导出";
+      expBtn.onclick = function () { exportWorldbook(wb.id); };
+
+      var delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "wb-mini-btn danger";
+      delBtn.textContent = "删除";
+      delBtn.onclick = function () { confirmDeleteWorldbook(wb.id); };
+
+      sub.appendChild(editBtn);
+      sub.appendChild(dupBtn);
+      sub.appendChild(expBtn);
+      sub.appendChild(delBtn);
+      actions.appendChild(sub);
+
+      card.appendChild(actions);
+      list.appendChild(card);
+    });
+  }
+
+  function enterWorldbook(wbId) {
+    var book = getWorldbookById(wbId);
+    if (!book) {
+      showToast("未找到指定世界书");
+      return;
+    }
+    activeWorldbook = book;
+    var saved = safeStore.get(getWorldbookAutosaveKey(book.id));
+    if (saved) {
+      try {
+        var parsed = JSON.parse(saved);
+        migrateLegacyCustomSettings(parsed);
+        gameState = mergeGameState(parsed, book);
+      } catch (e) {
+        gameState = createDefaultGameState(book);
+      }
+    } else {
+      gameState = createDefaultGameState(book);
+    }
+
+    if (typeof document !== "undefined") {
+      var lobbyEl = document.getElementById("lobby-view");
+      var gameEl = document.getElementById("game-view");
+      if (lobbyEl) lobbyEl.style.display = "none";
+      if (gameEl) gameEl.style.display = "flex";
+      rebuildStreamFromHistory();
+      renderQuickChips();
+      syncUI();
+      var stream = document.getElementById("story-stream");
+      if (stream) stream.scrollTop = stream.scrollHeight;
+    }
+    return gameState;
+  }
+
+  function returnToLobby() {
+    if (isSending) {
+      showToast("正在推演中，请稍候完成后再返回大厅");
+      return false;
+    }
+    if (activeWorldbook) {
+      persistAutoSave();
+    }
+    if (typeof document !== "undefined") {
+      var lobbyEl = document.getElementById("lobby-view");
+      var gameEl = document.getElementById("game-view");
+      if (gameEl) gameEl.style.display = "none";
+      if (lobbyEl) lobbyEl.style.display = "flex";
+      renderLobby();
+      updateApiStatusBadge();
+    }
+    return true;
+  }
+
+  function saveWorldbookData(bookInput) {
+    var isEditing = Boolean(bookInput && bookInput.id && getWorldbookById(bookInput.id));
+    var normalized = normalizeWorldbook(bookInput, !isEditing);
+    normalized.updatedAt = new Date().toISOString().slice(0, 10);
+    if (isEditing) {
+      worldbooks = worldbooks.map(function (w) {
+        return w.id === normalized.id ? normalized : w;
+      });
+      if (activeWorldbook && activeWorldbook.id === normalized.id) {
+        activeWorldbook = normalized;
+      }
+    } else {
+      worldbooks.unshift(normalized);
+    }
+    persistWorldbooks();
+    renderLobby();
+    return normalized;
+  }
+
+  function duplicateWorldbook(wbId) {
+    var src = getWorldbookById(wbId);
+    if (!src) return null;
+    var clone = JSON.parse(JSON.stringify(src));
+    clone.name = src.name + "（副本）";
+    clone.builtin = false;
+    delete clone.id;
+    var created = normalizeWorldbook(clone, true);
+    worldbooks.unshift(created);
+    persistWorldbooks();
+    renderLobby();
+    showToast("已复制世界书：" + created.name);
+    return created;
+  }
+
+  function deleteWorldbookById(wbId) {
+    var idx = worldbooks.findIndex(function (w) { return w.id === wbId; });
+    if (idx === -1) return false;
+    worldbooks.splice(idx, 1);
+    safeStore.remove(getWorldbookAutosaveKey(wbId));
+    for (var s = 1; s <= 3; s++) {
+      safeStore.remove(getWorldbookSlotKey(wbId, s));
+    }
+    persistWorldbooks();
+    if (activeWorldbook && activeWorldbook.id === wbId) {
+      activeWorldbook = worldbooks[0] || null;
+    }
+    renderLobby();
+    return true;
+  }
+
+  function confirmDeleteWorldbook(wbId) {
+    var wb = getWorldbookById(wbId);
+    if (!wb) return;
+    var msg = wb.builtin
+      ? "确定要删除内置世界书「" + wb.name + "」及其关联存档吗？\n（删除后可通过大厅的「恢复默认世界书」找回设定，但存档无法恢复）"
+      : "确定要删除世界书「" + wb.name + "」及其全部存档吗？此操作不可撤销。";
+    if (!window.confirm(msg)) return;
+    deleteWorldbookById(wbId);
+    showToast("已删除世界书：" + wb.name);
+  }
+
+  function restoreBuiltinWorldbook() {
+    if (getWorldbookById(BUILTIN_WORLDBOOK_ID)) {
+      showToast("内置世界书已存在");
+      return;
+    }
+    worldbooks.unshift(createBuiltinWorldbook());
+    persistWorldbooks();
+    renderLobby();
+    showToast("已恢复内置世界书");
+  }
+
+  function exportWorldbook(wbId) {
+    var wb = getWorldbookById(wbId);
+    if (!wb) return;
+    var exportData = JSON.parse(JSON.stringify(wb));
+    var jsonStr = JSON.stringify(exportData, null, 2);
+    var safeName = String(wb.name || "worldbook").replace(/[\\/:*?"<>|]+/g, "_") + ".json";
+    try {
+      var blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = safeName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      showToast("已导出：" + safeName);
+    } catch (e) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(jsonStr).then(function () {
+          showToast("已将世界书 JSON 复制到剪贴板");
+        });
+      } else {
+        showToast("当前浏览器不支持文件下载");
+      }
+    }
+  }
+
+  function extractSillyTavernEntriesText(entriesRaw) {
+    var arr = [];
+    if (Array.isArray(entriesRaw)) {
+      arr = entriesRaw.slice();
+    } else if (entriesRaw && typeof entriesRaw === "object") {
+      Object.keys(entriesRaw).forEach(function (k) {
+        if (entriesRaw[k] && typeof entriesRaw[k] === "object") {
+          arr.push(entriesRaw[k]);
+        }
+      });
+    }
+    if (arr.length === 0) return { text: "", keys: [] };
+
+    arr.sort(function (a, b) {
+      var oa = Number(a.order != null ? a.order : (a.insertion_order != null ? a.insertion_order : (a.uid || 0)));
+      var ob = Number(b.order != null ? b.order : (b.insertion_order != null ? b.insertion_order : (b.uid || 0)));
+      return oa - ob;
+    });
+
+    var blocks = [];
+    var collectedKeys = [];
+    arr.forEach(function (entry) {
+      if (!entry || typeof entry !== "object") return;
+      if (entry.disable === true || entry.enabled === false) return;
+      var content = String(entry.content || "").trim();
+      if (!content) return;
+      var title = String(entry.comment || entry.name || "").trim();
+      var keys = Array.isArray(entry.key) ? entry.key : (Array.isArray(entry.keys) ? entry.keys : []);
+      keys.forEach(function (k) {
+        var ks = String(k || "").trim();
+        if (ks && collectedKeys.length < 6 && collectedKeys.indexOf(ks) === -1) {
+          collectedKeys.push(ks);
+        }
+      });
+      if (!title && keys.length > 0) title = keys.slice(0, 3).join(" / ");
+      blocks.push(title ? ("【" + title + "】\n" + content) : content);
+    });
+
+    return { text: blocks.join("\n\n"), keys: collectedKeys };
+  }
+
+  function parseImportedWorldbookJson(jsonStr, fallbackName) {
+    var rawText = String(jsonStr || "").trim();
+    if (!rawText) {
+      throw new Error("导入内容为空，请选择或粘贴有效的 JSON 文件。");
+    }
+    var parsed;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch (e) {
+      throw new Error("JSON 格式解析失败，请确认文件内容是合法的 JSON。");
+    }
+
+    if (Array.isArray(parsed)) {
+      if (parsed.length === 0) throw new Error("导入的 JSON 数组为空。");
+      return parsed.map(function (item, idx) {
+        return convertSingleImportedObject(item, (fallbackName || "导入世界书") + (parsed.length > 1 ? "-" + (idx + 1) : ""));
+      });
+    }
+
+    if (parsed && Array.isArray(parsed.worldbooks)) {
+      if (parsed.worldbooks.length === 0) throw new Error("worldbooks 数组为空。");
+      return parsed.worldbooks.map(function (item, idx) {
+        return convertSingleImportedObject(item, (fallbackName || "导入世界书") + "-" + (idx + 1));
+      });
+    }
+
+    return [convertSingleImportedObject(parsed, fallbackName || "导入世界书")];
+  }
+
+  function convertSingleImportedObject(obj, fallbackName) {
+    if (!obj || typeof obj !== "object") {
+      throw new Error("无法识别的世界书数据结构。");
+    }
+
+    // 1. 原生世界书格式
+    if (obj.worldSetting !== undefined || Array.isArray(obj.statFields)) {
+      var nativeInput = JSON.parse(JSON.stringify(obj));
+      delete nativeInput.id;
+      nativeInput.builtin = false;
+      if (!nativeInput.name && fallbackName) nativeInput.name = fallbackName;
+      return normalizeWorldbook(nativeInput, true);
+    }
+
+    // 2. SillyTavern 角色卡 V2 (spec === "chara_card_v2" & data) 或 V1 / 纯世界书 (entries)
+    var cardData = (obj.data && typeof obj.data === "object") ? obj.data : obj;
+    var bookObj = cardData.character_book || obj.character_book || null;
+    var entriesSource = obj.entries || (bookObj && bookObj.entries) || cardData.entries || null;
+    var stEntries = entriesSource ? extractSillyTavernEntriesText(entriesSource) : { text: "", keys: [] };
+
+    var name = String(cardData.name || (bookObj && bookObj.name) || obj.name || fallbackName || "").trim();
+    var bgParts = [];
+    if (cardData.scenario) bgParts.push("【场景设定】\n" + String(cardData.scenario).trim());
+    if (cardData.description) bgParts.push("【世界/角色描述】\n" + String(cardData.description).trim());
+    if (stEntries.text) bgParts.push(stEntries.text);
+    var worldSetting = bgParts.join("\n\n").trim();
+
+    var openingText = String(cardData.first_mes || obj.first_mes || "").trim();
+    var coreRules = String(cardData.system_prompt || cardData.personality || obj.system_prompt || "").trim();
+    var summary = String(cardData.creator_notes || obj.description || "").trim();
+
+    if (!worldSetting && !openingText && !coreRules) {
+      throw new Error("未识别到有效的世界书字段或酒馆 entries 内容，请检查 JSON 格式。");
+    }
+
+    if (!summary) {
+      summary = (worldSetting || openingText).replace(/\s+/g, " ").slice(0, 72);
+    }
+    var tags = Array.isArray(cardData.tags) && cardData.tags.length
+      ? cardData.tags
+      : (stEntries.keys.length ? stEntries.keys.slice(0, 4) : ["酒馆导入"]);
+
+    return normalizeWorldbook({
+      name: name || "酒馆导入世界书",
+      summary: summary,
+      tags: tags,
+      playerIdentity: "旅人",
+      location: "初始之地",
+      worldSetting: worldSetting || "由 SillyTavern 世界书导入。",
+      coreRules: coreRules || "遵循当前世界观自由探索、行动与万物合成推演。",
+      narrativePrompt: "保持世界观一致，细节细腻自然，紧扣角色与场景氛围。",
+      openingTitle: "第 1 段 · 序章",
+      openingSub: name || "初入世界",
+      openingText: openingText || ("你来到了「" + (name || "这个新世界") + "」，新的故事正等待开启。"),
+      initialItems: [{ name: "随身行囊", count: 1 }],
+      statFields: createDefaultWorldbookTemplate().statFields
+    }, true);
+  }
+
+  function handleWorldbookFileSelect(event) {
+    var file = event && event.target && event.target.files && event.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var baseName = file.name.replace(/\.json$/i, "");
+        var imported = parseImportedWorldbookJson(String(reader.result || ""), baseName);
+        imported.forEach(function (wb) {
+          worldbooks.unshift(wb);
+        });
+        persistWorldbooks();
+        renderLobby();
+        closeOverlay("wb-import-overlay");
+        event.target.value = "";
+        showToast("成功导入 " + imported.length + " 部世界书：" + imported[0].name);
+      } catch (err) {
+        showToast(err.message || "导入失败：JSON 格式有误", 4000);
+      }
+    };
+    reader.onerror = function () {
+      showToast("读取本地文件失败");
+    };
+    reader.readAsText(file, "utf-8");
+  }
+
+  function importWorldbookFromTextarea() {
+    var box = document.getElementById("wb-import-textarea");
+    if (!box) return;
+    try {
+      var imported = parseImportedWorldbookJson(box.value, "导入世界书");
+      imported.forEach(function (wb) {
+        worldbooks.unshift(wb);
+      });
+      persistWorldbooks();
+      renderLobby();
+      box.value = "";
+      closeOverlay("wb-import-overlay");
+      showToast("成功导入 " + imported.length + " 部世界书：" + imported[0].name);
+    } catch (err) {
+      showToast(err.message || "导入失败：JSON 格式有误", 4000);
+    }
+  }
+
+  // 世界书创建 / 编辑表单控制
+  function openWorldbookEditor(wbId) {
+    var book = wbId ? getWorldbookById(wbId) : createDefaultWorldbookTemplate();
+    if (!book) book = createDefaultWorldbookTemplate();
+
+    document.getElementById("wb-editor-title").textContent = wbId ? "✏️ 编辑世界书" : "✨ 创建世界书";
+    document.getElementById("wb-edit-id").value = wbId ? book.id : "";
+    document.getElementById("wb-ai-idea").value = "";
+    populateWorldbookEditorFields(book);
+    openOverlay("worldbook-editor-overlay");
+  }
+
+  function populateWorldbookEditorFields(book) {
+    document.getElementById("wb-name").value = book.name || "";
+    document.getElementById("wb-summary").value = book.summary || "";
+    document.getElementById("wb-tags").value = Array.isArray(book.tags) ? book.tags.join(", ") : "";
+    document.getElementById("wb-identity").value = book.playerIdentity || "";
+    document.getElementById("wb-location").value = book.location || "";
+    document.getElementById("wb-world-setting").value = book.worldSetting || "";
+    document.getElementById("wb-core-rules").value = book.coreRules || "";
+    document.getElementById("wb-narrative-prompt").value = book.narrativePrompt || "";
+    document.getElementById("wb-opening-text").value = book.openingText || "";
+
+    var itemsBox = document.getElementById("wb-items-editor");
+    itemsBox.innerHTML = "";
+    (book.initialItems || []).forEach(function (it) {
+      addEditorItemRow(it.name, it.count);
+    });
+
+    var statsBox = document.getElementById("wb-stats-editor");
+    statsBox.innerHTML = "";
+    (book.statFields || []).forEach(function (sf) {
+      addEditorStatRow(sf);
+    });
+
+    var quickBox = document.getElementById("wb-quick-editor");
+    quickBox.innerHTML = "";
+    (book.quickActions || []).forEach(function (qa) {
+      addEditorQuickRow(qa.label, qa.prompt);
+    });
+  }
+
+  function addEditorItemRow(nameVal, countVal) {
+    var box = document.getElementById("wb-items-editor");
+    if (!box) return;
+    var row = document.createElement("div");
+    row.className = "wb-edit-row";
+
+    var nameInp = document.createElement("input");
+    nameInp.className = "field-input wb-item-name";
+    nameInp.style.flex = "1";
+    nameInp.style.minWidth = "130px";
+    nameInp.placeholder = "物品名称（如：生锈铁剑）";
+    nameInp.value = nameVal || "";
+
+    var countInp = document.createElement("input");
+    countInp.type = "number";
+    countInp.min = "1";
+    countInp.className = "field-input wb-item-count";
+    countInp.style.width = "72px";
+    countInp.placeholder = "数量";
+    countInp.value = countVal != null ? countVal : 1;
+
+    var delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "wb-row-del";
+    delBtn.textContent = "删";
+    delBtn.onclick = function () { row.remove(); };
+
+    row.appendChild(nameInp);
+    row.appendChild(countInp);
+    row.appendChild(delBtn);
+    box.appendChild(row);
+  }
+
+  function addEditorStatRow(field) {
+    var box = document.getElementById("wb-stats-editor");
+    if (!box) return;
+    var f = field || { key: "", label: "", type: "number", initialValue: 100, max: "", prefix: "" };
+    var row = document.createElement("div");
+    row.className = "wb-edit-row";
+    row.dataset.statKey = f.key || "";
+
+    var labelInp = document.createElement("input");
+    labelInp.className = "field-input wb-stat-label";
+    labelInp.style.flex = "1";
+    labelInp.style.minWidth = "90px";
+    labelInp.placeholder = "字段名（如：生命）";
+    labelInp.value = f.label || "";
+
+    var typeSel = document.createElement("select");
+    typeSel.className = "field-input wb-stat-type";
+    typeSel.style.width = "82px";
+    typeSel.innerHTML = '<option value="number">数值</option><option value="text">文本</option>';
+    typeSel.value = f.type === "text" ? "text" : "number";
+
+    var initInp = document.createElement("input");
+    initInp.className = "field-input wb-stat-init";
+    initInp.style.width = "96px";
+    initInp.placeholder = "初始值";
+    initInp.value = f.initialValue != null ? String(f.initialValue) : "";
+
+    var maxInp = document.createElement("input");
+    maxInp.className = "field-input wb-stat-max";
+    maxInp.style.width = "72px";
+    maxInp.placeholder = "上限(可选)";
+    maxInp.value = f.max != null ? String(f.max) : "";
+
+    var prefixInp = document.createElement("input");
+    prefixInp.className = "field-input wb-stat-prefix";
+    prefixInp.style.width = "64px";
+    prefixInp.placeholder = "前缀";
+    prefixInp.value = f.prefix || "";
+
+    var delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "wb-row-del";
+    delBtn.textContent = "删";
+    delBtn.onclick = function () { row.remove(); };
+
+    row.appendChild(labelInp);
+    row.appendChild(typeSel);
+    row.appendChild(initInp);
+    row.appendChild(maxInp);
+    row.appendChild(prefixInp);
+    row.appendChild(delBtn);
+    box.appendChild(row);
+  }
+
+  function addEditorQuickRow(labelVal, promptVal) {
+    var box = document.getElementById("wb-quick-editor");
+    if (!box) return;
+    var row = document.createElement("div");
+    row.className = "wb-edit-row";
+
+    var labelInp = document.createElement("input");
+    labelInp.className = "field-input wb-quick-label";
+    labelInp.style.width = "130px";
+    labelInp.placeholder = "按钮名（如：⚡ 修炼）";
+    labelInp.value = labelVal || "";
+
+    var promptInp = document.createElement("input");
+    promptInp.className = "field-input wb-quick-prompt";
+    promptInp.style.flex = "1";
+    promptInp.style.minWidth = "150px";
+    promptInp.placeholder = "点击发送的行动指令...";
+    promptInp.value = promptVal || "";
+
+    var delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "wb-row-del";
+    delBtn.textContent = "删";
+    delBtn.onclick = function () { row.remove(); };
+
+    row.appendChild(labelInp);
+    row.appendChild(promptInp);
+    row.appendChild(delBtn);
+    box.appendChild(row);
+  }
+
+  function saveWorldbookFromEditor() {
+    var name = document.getElementById("wb-name").value.trim();
+    var openingText = document.getElementById("wb-opening-text").value.trim();
+    if (!name) {
+      showToast("请填写世界书名称");
+      return;
+    }
+    if (!openingText) {
+      showToast("请填写开场白");
+      return;
+    }
+
+    var editId = document.getElementById("wb-edit-id").value.trim();
+    var existing = editId ? getWorldbookById(editId) : null;
+
+    var initialItems = [];
+    document.querySelectorAll("#wb-items-editor .wb-edit-row").forEach(function (row) {
+      var n = row.querySelector(".wb-item-name").value.trim();
+      var c = parseInt(row.querySelector(".wb-item-count").value, 10);
+      if (n) {
+        initialItems.push({ name: n, count: (!isNaN(c) && c > 0) ? c : 1 });
+      }
+    });
+
+    var statFields = [];
+    document.querySelectorAll("#wb-stats-editor .wb-edit-row").forEach(function (row) {
+      var label = row.querySelector(".wb-stat-label").value.trim();
+      if (!label) return;
+      var type = row.querySelector(".wb-stat-type").value;
+      var initRaw = row.querySelector(".wb-stat-init").value.trim();
+      var maxRaw = row.querySelector(".wb-stat-max").value.trim();
+      var prefixRaw = row.querySelector(".wb-stat-prefix").value.trim();
+      statFields.push({
+        key: row.dataset.statKey || "",
+        label: label,
+        type: type,
+        initialValue: type === "number" ? (Number(initRaw) || 0) : initRaw,
+        max: (type === "number" && maxRaw !== "" && !isNaN(Number(maxRaw))) ? Number(maxRaw) : undefined,
+        prefix: (type === "number" && prefixRaw) ? prefixRaw : undefined
+      });
+    });
+
+    var quickActions = [];
+    document.querySelectorAll("#wb-quick-editor .wb-edit-row").forEach(function (row) {
+      var l = row.querySelector(".wb-quick-label").value.trim();
+      var p = row.querySelector(".wb-quick-prompt").value.trim();
+      if (l && p) quickActions.push({ label: l, prompt: p });
+    });
+
+    var loc = document.getElementById("wb-location").value.trim() || "初始之地";
+    var saved = saveWorldbookData({
+      id: editId || undefined,
+      builtin: existing ? existing.builtin : false,
+      name: name,
+      summary: document.getElementById("wb-summary").value.trim(),
+      tags: document.getElementById("wb-tags").value.trim(),
+      playerIdentity: document.getElementById("wb-identity").value.trim() || "冒险者",
+      location: loc,
+      worldSetting: document.getElementById("wb-world-setting").value.trim(),
+      coreRules: document.getElementById("wb-core-rules").value.trim(),
+      narrativePrompt: document.getElementById("wb-narrative-prompt").value.trim(),
+      openingTitle: existing ? existing.openingTitle : "第 1 段 · 序章",
+      openingSub: loc,
+      openingText: openingText,
+      initialItems: initialItems,
+      initialNpcs: existing ? existing.initialNpcs : [],
+      statFields: statFields,
+      quickActions: quickActions
+    });
+
+    closeOverlay("worldbook-editor-overlay");
+    showToast("已保存世界书：" + saved.name);
+  }
+
+  async function generateWorldbookWithAI() {
+    var ideaEl = document.getElementById("wb-ai-idea");
+    var btn = document.getElementById("wb-ai-gen-btn");
+    var idea = ideaEl ? ideaEl.value.trim() : "";
+    if (!idea) {
+      showToast("请先输入一句话世界设定");
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = "⏳ 正在调用 AI 生成世界书...";
+    try {
+      var sysPrompt = [
+        "你是一位擅长设计文字冒险与互动小说世界书的策划大师。",
+        "请根据用户的一句话设定，生成一部完整、自洽且好玩的简体中文互动小说世界书配置。",
+        "必须只输出一个合法的 JSON 对象，不要附加任何解释或多余文字，字段规范如下：",
+        "{",
+        '  "name": "世界书标题",',
+        '  "summary": "40字以内的一句话简介",',
+        '  "tags": ["标签1", "标签2", "标签3"],',
+        '  "playerIdentity": "主角初始身份",',
+        '  "location": "开局地点",',
+        '  "worldSetting": "详细世界背景与日常环境（120-250字）",',
+        '  "coreRules": "主角金手指/万物合成或核心系统规则（80-180字）",',
+        '  "narrativePrompt": "AI 叙事文风与节奏提示",',
+        '  "openingText": "沉浸式开场白剧情（200-350字，分2-3段用\\n\\n分隔）",',
+        '  "initialItems": [{"name": "物品1", "count": 1}, {"name": "物品2", "count": 2}],',
+        '  "statFields": [',
+        '    {"key": "role", "label": "身份", "type": "text", "initialValue": "初始身份"},',
+        '    {"key": "hp", "label": "生命", "type": "number", "initialValue": 100, "max": 100},',
+        '    {"key": "energy", "label": "精力", "type": "number", "initialValue": 100, "max": 100},',
+        '    {"key": "wealth", "label": "资源/资金", "type": "number", "initialValue": 50}',
+        "  ],",
+        '  "quickActions": [{"label": "⚡ 快捷行动1", "prompt": "具体行动指令1"}, {"label": "🔍 快捷行动2", "prompt": "具体行动指令2"}]',
+        "}"
+      ].join("\n");
+
+      var reply = await callLLM("用户一句话设定：" + idea, sysPrompt, { timeoutMs: 120000 });
+      var cleaned = String(reply || "").trim();
+      var fence = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      if (fence) cleaned = fence[1].trim();
+      var bStart = cleaned.indexOf("{");
+      var bEnd = cleaned.lastIndexOf("}");
+      if (bStart !== -1 && bEnd > bStart) {
+        cleaned = cleaned.slice(bStart, bEnd + 1);
+      }
+      var generatedObj = JSON.parse(cleaned);
+      var normalized = normalizeWorldbook(generatedObj, true);
+      populateWorldbookEditorFields(normalized);
+      showToast("✨ 已生成全部字段，请检查微调后保存");
+    } catch (err) {
+      showToast("生成失败：" + (err && err.message ? err.message : "请检查 API 设置与网络"), 4200);
+      if (err && err.code === "NO_API_KEY") {
+        openOverlay("model-overlay");
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "✨ AI 一键生成世界书";
+    }
   }
 
   // 错误信息中文格式化
@@ -1350,42 +2732,57 @@
     }
   }
 
-  function buildSystemInstruction() {
+  function buildSystemInstruction(wbOverride, stateOverride) {
+    var book = wbOverride || activeWorldbook || createBuiltinWorldbook();
+    var st = stateOverride || gameState;
     var engineModifiers = {
-      pro: "保持严谨细腻的现代都市科幻推演风格，科技原理逻辑自洽，势力博弈真实。",
-      flash: "节奏明快爽利，减少冗长铺垫，迅速给出令人惊喜的合成反馈与行动推进。",
-      wild: "脑洞大开！触发离谱跨界合成暴击，赋予产物意想不到的概念级黑科技或搞笑实用特性。",
-      hardcore: "硬核写实！详尽描写材料物理参数、算力/能源指标以及互联网极客与科研界的震撼连锁反应。",
-      literary: "细腻文豪笔触！注重东京/现代街头的烟火气息、光影细节与旁观者微表情反差。"
+      pro: "保持严谨细腻的推演风格，设定与因果逻辑自洽，多方势力博弈真实。",
+      flash: "节奏明快爽利，减少冗长铺垫，迅速给出令人惊喜的合成/突破反馈与行动推进。",
+      wild: "脑洞大开！触发离谱跨界合成暴击，赋予产物意想不到的概念级或搞笑实用特性。",
+      hardcore: "硬核写实！详尽描写规则参数、物理/力量体系细节以及周围势力的震撼连锁反应。",
+      literary: "细腻文豪笔触！注重场景烟火气、环境光影细节与旁观者微表情反差。"
     };
-    var lenRule = gameState.settings.length === "long"
+    var lenRule = st.settings && st.settings.length === "long"
       ? "单段正文约450-650字，描写丰富细腻。"
       : "单段正文约220-320字，紧凑爽快。";
-    var memLines = gameState.memories.map(function (m) {
+    var memLines = (st.memories || []).map(function (m) {
       return (m.pinned ? "[置顶铁律] " : "[" + m.category + "] ") + m.text;
     }).join("\n");
-    var invLines = gameState.backpack.map(function (i) {
+    var invLines = (st.backpack || []).map(function (i) {
       return i.name + "x" + i.count;
     }).join("、") || "无";
 
+    var statLines = (book.statFields || []).map(function (f) {
+      var val = st.stats && st.stats[f.key] !== undefined ? st.stats[f.key] : f.initialValue;
+      var suffix = (f.type === "number" && f.max !== undefined && f.max !== null && f.max !== "") ? ("/" + f.max) : "";
+      var prefix = (f.type === "number" && f.prefix) ? f.prefix : "";
+      return f.key + "(" + f.label + ")=" + prefix + val + suffix;
+    }).join("，");
+
+    var firstNumKey = ((book.statFields || []).find(function (f) { return f.type === "number"; }) || {}).key || "energy";
+
     return [
-      "你正在主持一部现代地球都市科幻互动小说《现代地球：终极万物合成》。",
-      "核心规则：2026年真实现代地球，无修仙魔法；主角拥有【终极万物合成系统】，世间万物（物质、生物、知识、概念）皆可无条件融合，100%成功。",
-      "文风指令：" + (engineModifiers[gameState.settings.engine] || engineModifiers.pro) + " " + lenRule,
-      "当前状态：地点=" + gameState.location + "，身份=" + gameState.stats.role + "，权限=" + gameState.stats.perm + "，充能=" + gameState.stats.energy + "/" + gameState.stats.maxEnergy + "，资金=¥" + gameState.stats.money + "，震动度=" + gameState.stats.shock + "/100。",
+      "你正在主持互动推演世界书《" + book.name + "》。",
+      book.worldSetting ? ("世界背景：" + book.worldSetting) : "",
+      book.playerIdentity ? ("主角初始身份：" + book.playerIdentity) : "",
+      book.coreRules ? ("核心规则与金手指：" + book.coreRules) : "",
+      book.narrativePrompt ? ("叙事要求：" + book.narrativePrompt) : "",
+      "文风指令：" + (engineModifiers[(st.settings && st.settings.engine) || "pro"] || engineModifiers.pro) + " " + lenRule,
+      "当前状态：地点=" + st.location + (statLines ? ("，" + statLines) : "") + "。",
       "当前背包：" + invLines,
-      "长期记忆库：\n" + memLines,
+      memLines ? ("长期记忆库：\n" + memLines) : "",
       "格式规范：",
-      "1. 若本回合触发了任何物品/知识/概念合成，必须使用以下精确标签包裹合成结果：",
+      "1. 若本回合触发了任何物品/功法/知识/概念的合成、融合或造物，必须使用以下精确标签包裹结果：",
       "[SYNTHESIS]",
       "产物名称：【xxx】",
-      "品阶：凡物改良 / 尖端黑科技 / 跨时代造物 / 概念神器",
-      "核心效果：具体功能与物理表现",
+      "品阶：凡品改良 / 珍稀造物 / 跨界神器 / 概念跃迁",
+      "核心效果：具体功能与表现",
       "暴击特性：1条惊喜特性",
       "[/SYNTHESIS]",
-      "2. 在回复最末尾，附带一行隐藏状态指令（玩家不可见，用于同步面板）：",
-      "[STATE: moneyDelta=0, energyDelta=-5, shockDelta=0, addItem=新物品名或无, removeItem=消耗物品名或无, memory=本回合值得记住的一句话事实或无]"
-    ].join("\n");
+      "2. 在回复最末尾，必须附带一行隐藏状态指令（玩家不可见，用于同步面板），优先使用标准 JSON 格式：",
+      '[STATE: {"success": true, "statDeltas": {"' + firstNumKey + '": 0}, "statSets": {}, "location": "", "consumed": ["被消耗的背包材料1", "被消耗的背包材料2"], "gained": ["获得的新物品"], "memory": "本回合值得记住的一句话事实或无"}]',
+      "状态指令要求：statDeltas 填写数值字段的变化量（key 必须与当前状态括号前的英文 key 一致），statSets 填写需要修改的文本字段新值；若本回合合成成功或消耗了材料，success 设为 true，consumed 数组中必须逐一列出本次被消耗的原始背包物品名称（与当前背包名称保持一致，消耗多份可写\"物品名 x2\"或重复列出），gained 数组中列出合成产物或新获得物品；若合成失败（success 为 false）或未消耗物品，则 consumed 必须为 []（不扣除材料）。"
+    ].filter(Boolean).join("\n");
   }
 
   function fillAndSend(text) {
@@ -1448,7 +2845,7 @@
       var rawReply = await callLLM(prompt, buildSystemInstruction(), {
         timeoutMs: 180000,
         onChunk: function (partialText) {
-          var visibleText = partialText.replace(/\[STATE:[\s\S]*$/i, "").trim();
+          var visibleText = partialText.replace(/\[STATE\b[\s\S]*$/i, "").replace(/```(?:json)?\s*\{[\s\S]*$/i, "").trim();
           if (!visibleText) return;
           if (!hasStreamText) {
             hasStreamText = true;
@@ -1468,7 +2865,7 @@
         waitTimer = null;
       }
       loadingCard.remove();
-      var cleanedReply = parseAndApplyState(rawReply);
+      var cleanedReply = parseAndApplyState(rawReply, userText);
       gameState.turn += 1;
       gameState.history.push({ role: "ai", turn: gameState.turn, text: cleanedReply });
       appendStoryCard(gameState.turn, cleanedReply, true);
@@ -1493,54 +2890,469 @@
     }
   }
 
-  function parseAndApplyState(rawText) {
-    var stateRegex = /\[STATE:\s*([^\]]+)\]/i;
-    var match = rawText.match(stateRegex);
-    var displayText = rawText.replace(stateRegex, "").trim();
+  function extractStateBlock(rawText) {
+    var text = String(rawText || "");
+    // 1. 检查 [STATE]...[/STATE]
+    var pairedMatch = text.match(/\[STATE\s*:?\s*\]([\s\S]*?)\[\/STATE\]/i);
+    if (pairedMatch) {
+      return {
+        payload: pairedMatch[1].trim(),
+        displayText: text.replace(pairedMatch[0], "").trim()
+      };
+    }
 
-    if (match && match[1]) {
-      var stateStr = match[1];
-      var keyRegex = /(moneyDelta|energyDelta|shockDelta|addItem|removeItem|memory)\s*=\s*/g;
-      var matches = [];
-      var m;
-      while ((m = keyRegex.exec(stateStr)) !== null) {
-        matches.push({ key: m[1], valStart: m.index + m[0].length, keyStart: m.index });
-      }
-      for (var i = 0; i < matches.length; i++) {
-        var k = matches[i].key;
-        var endPos = i + 1 < matches.length ? matches[i + 1].keyStart : stateStr.length;
-        var v = stateStr.slice(matches[i].valStart, endPos).replace(/,\s*$/, "").trim();
-
-        if (k === "moneyDelta" && !isNaN(Number(v))) {
-          gameState.stats.money = Math.max(0, gameState.stats.money + Number(v));
-        } else if (k === "energyDelta" && !isNaN(Number(v))) {
-          gameState.stats.energy = Math.min(gameState.stats.maxEnergy, Math.max(0, gameState.stats.energy + Number(v)));
-        } else if (k === "shockDelta" && !isNaN(Number(v))) {
-          gameState.stats.shock = Math.min(100, Math.max(0, gameState.stats.shock + Number(v)));
-        } else if (k === "addItem" && v && v !== "无") {
-          var found = gameState.backpack.find(function (item) {
-            return item.name === v;
-          });
-          if (found) found.count += 1;
-          else gameState.backpack.push({ name: v, count: 1 });
-        } else if (k === "removeItem" && v && v !== "无") {
-          var rIdx = gameState.backpack.findIndex(function (item) {
-            return item.name.indexOf(v) !== -1;
-          });
-          if (rIdx !== -1) {
-            gameState.backpack[rIdx].count -= 1;
-            if (gameState.backpack[rIdx].count <= 0) gameState.backpack.splice(rIdx, 1);
+    // 2. 从最后一个 [STATE: 或 [STATE 处使用括号配平提取（支持内部 JSON 数组 [] 与引号）
+    var tagRegex = /\[STATE\s*:?/gi;
+    var lastMatch = null;
+    var tm;
+    while ((tm = tagRegex.exec(text)) !== null) {
+      lastMatch = tm;
+    }
+    if (lastMatch) {
+      var startIdx = lastMatch.index;
+      var contentStart = startIdx + lastMatch[0].length;
+      var depth = 1;
+      var inQuote = false;
+      var quoteChar = "";
+      var escaped = false;
+      var endIdx = -1;
+      for (var i = contentStart; i < text.length; i++) {
+        var ch = text.charAt(i);
+        if (inQuote) {
+          if (escaped) {
+            escaped = false;
+          } else if (ch === "\\") {
+            escaped = true;
+          } else if (ch === quoteChar) {
+            inQuote = false;
           }
-        } else if (k === "memory" && v && v !== "无" && gameState.settings.autoEnhance) {
-          gameState.memories.unshift({
-            id: "m_" + Date.now(),
-            category: displayText.indexOf("[SYNTHESIS]") !== -1 ? "核心造物" : "世界动态",
-            pinned: false,
-            text: v
-          });
+          continue;
+        }
+        if (ch === '"' || ch === "'") {
+          inQuote = true;
+          quoteChar = ch;
+        } else if (ch === "[") {
+          depth += 1;
+        } else if (ch === "]") {
+          depth -= 1;
+          if (depth === 0) {
+            endIdx = i;
+            break;
+          }
+        }
+      }
+      var payload = endIdx !== -1
+        ? text.slice(contentStart, endIdx).trim()
+        : text.slice(contentStart).trim();
+      var before = text.slice(0, startIdx);
+      var after = endIdx !== -1 ? text.slice(endIdx + 1) : "";
+      return {
+        payload: payload,
+        displayText: (before + "\n" + after).replace(/\n{3,}/g, "\n\n").trim()
+      };
+    }
+
+    // 3. 回退：检查回复末尾的独立 JSON 代码块（仅当包含状态字段时提取）
+    var fenceMatch = text.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```\s*$/i);
+    if (fenceMatch) {
+      try {
+        var obj = JSON.parse(fenceMatch[1]);
+        if (obj && typeof obj === "object" && (
+          "consumed" in obj || "removed" in obj || "used" in obj ||
+          "gained" in obj || "added" in obj || "moneyDelta" in obj ||
+          "removeItem" in obj || "addItem" in obj
+        )) {
+          return {
+            payload: fenceMatch[1].trim(),
+            displayText: text.slice(0, fenceMatch.index).trim()
+          };
+        }
+      } catch (e) {}
+    }
+
+    return { payload: "", displayText: text.trim() };
+  }
+
+  function findTopLevelKeyMatches(str) {
+    var keyPattern = /^(success|synthSuccess|synthesisSuccess|status|moneyDelta|energyDelta|shockDelta|consumed|consumedItems|removed|removedItems|used|usedItems|materials|removeItem|removeItems|gained|gainedItems|added|addedItems|produced|addItem|addItems|memory)\s*=\s*/i;
+    var matches = [];
+    var depth = 0;
+    var inQuote = false;
+    var quoteChar = "";
+    var escaped = false;
+
+    for (var i = 0; i < str.length; i++) {
+      var ch = str.charAt(i);
+      if (inQuote) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === "\\") {
+          escaped = true;
+        } else if (ch === quoteChar) {
+          inQuote = false;
+        }
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        inQuote = true;
+        quoteChar = ch;
+        continue;
+      }
+      if (ch === "[" || ch === "{") {
+        depth += 1;
+        continue;
+      }
+      if (ch === "]" || ch === "}") {
+        if (depth > 0) depth -= 1;
+        continue;
+      }
+      if (depth === 0) {
+        var prev = i === 0 ? "" : str.charAt(i - 1);
+        if (i === 0 || /[\s,|;；]/.test(prev)) {
+          var sub = str.slice(i);
+          var km = sub.match(keyPattern);
+          if (km) {
+            matches.push({
+              key: km[1].toLowerCase(),
+              keyStart: i,
+              valStart: i + km[0].length
+            });
+            i += km[0].length - 1;
+          }
         }
       }
     }
+    return matches;
+  }
+
+  function parseBooleanOrNull(val) {
+    if (typeof val === "boolean") return val;
+    var s = String(val == null ? "" : val).trim().toLowerCase();
+    if (s === "true" || s === "1" || s === "success" || s === "ok" || s === "成功") return true;
+    if (s === "false" || s === "0" || s === "fail" || s === "failed" || s === "failure" || s === "失败") return false;
+    return null;
+  }
+
+  function parseStatePayload(payload, backpack) {
+    var result = {
+      success: null,
+      status: "",
+      moneyDelta: 0,
+      energyDelta: 0,
+      shockDelta: 0,
+      statDeltas: {},
+      statSets: {},
+      location: "",
+      consumed: [],
+      gained: [],
+      memory: ""
+    };
+    if (!payload) return result;
+
+    var trimmed = payload.trim();
+    // 1. 尝试 JSON 解析
+    var jsonCandidate = "";
+    if (trimmed.charAt(0) === "{") {
+      jsonCandidate = trimmed;
+    } else {
+      var braceStart = trimmed.indexOf("{");
+      var braceEnd = trimmed.lastIndexOf("}");
+      if (braceStart !== -1 && braceEnd > braceStart) {
+        jsonCandidate = trimmed.slice(braceStart, braceEnd + 1);
+      }
+    }
+    if (jsonCandidate) {
+      var parsedObj = null;
+      try {
+        parsedObj = JSON.parse(jsonCandidate);
+      } catch (e1) {
+        try {
+          parsedObj = JSON.parse(jsonCandidate.replace(/,\s*([}\]])/g, "$1"));
+        } catch (e2) {}
+      }
+      if (parsedObj && typeof parsedObj === "object" && !Array.isArray(parsedObj)) {
+        var lowerMap = {};
+        Object.keys(parsedObj).forEach(function (k) {
+          lowerMap[k.toLowerCase()] = parsedObj[k];
+        });
+        var sFlag = lowerMap.success !== undefined ? lowerMap.success
+          : (lowerMap.synthsuccess !== undefined ? lowerMap.synthsuccess
+            : (lowerMap.synthesissuccess !== undefined ? lowerMap.synthesissuccess : lowerMap.ok));
+        if (sFlag !== undefined) result.success = parseBooleanOrNull(sFlag);
+        if (lowerMap.status !== undefined) result.status = String(lowerMap.status || "");
+        if (!isNaN(Number(lowerMap.moneydelta))) result.moneyDelta = Number(lowerMap.moneydelta);
+        if (!isNaN(Number(lowerMap.energydelta))) result.energyDelta = Number(lowerMap.energydelta);
+        if (!isNaN(Number(lowerMap.shockdelta))) result.shockDelta = Number(lowerMap.shockdelta);
+
+        if (lowerMap.statdeltas && typeof lowerMap.statdeltas === "object" && !Array.isArray(lowerMap.statdeltas)) {
+          Object.keys(lowerMap.statdeltas).forEach(function (sk) {
+            var d = Number(lowerMap.statdeltas[sk]);
+            if (!isNaN(d)) result.statDeltas[sk] = d;
+          });
+        }
+        if (lowerMap.statsets && typeof lowerMap.statsets === "object" && !Array.isArray(lowerMap.statsets)) {
+          Object.keys(lowerMap.statsets).forEach(function (sk) {
+            if (lowerMap.statsets[sk] !== undefined && lowerMap.statsets[sk] !== null) {
+              result.statSets[sk] = lowerMap.statsets[sk];
+            }
+          });
+        }
+        if (typeof lowerMap.location === "string" && lowerMap.location.trim() && !isEmptyItemToken(lowerMap.location)) {
+          result.location = lowerMap.location.trim();
+        }
+
+        var consumedKeys = ["consumed", "consumeditems", "removed", "removeditems", "used", "useditems", "materials", "removeitem", "removeitems"];
+        consumedKeys.forEach(function (ck) {
+          if (lowerMap[ck] !== undefined) {
+            result.consumed = result.consumed.concat(parseItemList(lowerMap[ck], backpack, true));
+          }
+        });
+        var gainedKeys = ["gained", "gaineditems", "added", "addeditems", "produced", "result", "additem", "additems"];
+        gainedKeys.forEach(function (gk) {
+          if (lowerMap[gk] !== undefined) {
+            result.gained = result.gained.concat(parseItemList(lowerMap[gk], backpack, false));
+          }
+        });
+        if (lowerMap.memory && !isEmptyItemToken(String(lowerMap.memory))) {
+          result.memory = String(lowerMap.memory).trim();
+        }
+        return result;
+      }
+    }
+
+    // 2. 兼容 key=value 键值对格式
+    var matches = findTopLevelKeyMatches(trimmed);
+    for (var i = 0; i < matches.length; i++) {
+      var k = matches[i].key;
+      var endPos = i + 1 < matches.length ? matches[i + 1].keyStart : trimmed.length;
+      var v = trimmed.slice(matches[i].valStart, endPos).replace(/[,|;；]\s*$/, "").trim();
+
+      if (k === "success" || k === "synthsuccess" || k === "synthesissuccess") {
+        result.success = parseBooleanOrNull(v);
+      } else if (k === "status") {
+        result.status = v;
+      } else if (k === "moneydelta" && !isNaN(Number(v))) {
+        result.moneyDelta = Number(v);
+      } else if (k === "energydelta" && !isNaN(Number(v))) {
+        result.energyDelta = Number(v);
+      } else if (k === "shockdelta" && !isNaN(Number(v))) {
+        result.shockDelta = Number(v);
+      } else if (k === "consumed" || k === "consumeditems" || k === "removed" || k === "removeditems" || k === "used" || k === "useditems" || k === "materials" || k === "removeitem" || k === "removeitems") {
+        result.consumed = result.consumed.concat(parseItemList(v, backpack, true));
+      } else if (k === "gained" || k === "gaineditems" || k === "added" || k === "addeditems" || k === "produced" || k === "additem" || k === "additems") {
+        result.gained = result.gained.concat(parseItemList(v, backpack, false));
+      } else if (k === "memory" && !isEmptyItemToken(v)) {
+        result.memory = v;
+      }
+    }
+    return result;
+  }
+
+  function extractSynthesisBlockInfo(rawText) {
+    var m = String(rawText || "").match(/\[SYNTHESIS\]([\s\S]*?)(?:\[\/SYNTHESIS\]|$)/i);
+    if (!m) return { hasTag: false, failed: false, products: [] };
+    var body = m[1] || "";
+    var failed = /(?:合成失败|融合失败|未能合成|品阶\s*[:：]\s*失败)/.test(body);
+    var products = [];
+    var nameMatch = body.match(/产物名称\s*[:：]\s*(.+)/);
+    if (nameMatch && nameMatch[1]) {
+      products = parseItemList(nameMatch[1].trim(), null, false);
+    }
+    return { hasTag: true, failed: failed, products: products };
+  }
+
+  function isSynthesisCommand(userText) {
+    var t = toHalfWidth(userText || "");
+    return /(?:合成|融合|炼成|融汇|组合|拼装|终极万物合成)/.test(t);
+  }
+
+  function extractMaterialsFromUserText(userText, backpack) {
+    if (!userText || !Array.isArray(backpack) || !backpack.length) return [];
+    var text = toHalfWidth(userText).trim();
+    var stripped = text.replace(/【\s*(?:发动)?终极万物合成\s*】/g, " ").trim();
+
+    // 1. 优先提取显式方括号中的材料清单，如 "[旧智能手机 + 老式充电宝]"
+    var bracketMatches = [];
+    var bReg = /(?:\[([^\]]+)\]|【([^】]+)】)/g;
+    var bm;
+    while ((bm = bReg.exec(stripped)) !== null) {
+      var inner = (bm[1] || bm[2] || "").trim();
+      if (inner) bracketMatches.push(inner);
+    }
+    if (bracketMatches.length > 0) {
+      var fromBrackets = [];
+      bracketMatches.forEach(function (seg) {
+        var items = parseItemList(seg, backpack, true);
+        items.forEach(function (it) {
+          if (findBackpackMatchIndex(backpack, it.name, false) !== -1) {
+            fromBrackets.push(it);
+          }
+        });
+      });
+      if (fromBrackets.length > 0) {
+        return fromBrackets;
+      }
+    }
+
+    // 2. 自然语言指令回退：按背包物品名最长优先匹配
+    var searchStr = normalizeItemKey(stripped);
+    var sortedItems = backpack
+      .filter(function (it) { return it && it.count > 0 && normalizeItemKey(it.name); })
+      .slice()
+      .sort(function (a, b) {
+        return normalizeItemKey(b.name).length - normalizeItemKey(a.name).length;
+      });
+
+    var cnNumMap = { "两": 2, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10 };
+    var found = [];
+
+    sortedItems.forEach(function (item) {
+      var key = normalizeItemKey(item.name);
+      if (!key) return;
+      var totalCount = 0;
+      var pos = searchStr.indexOf(key);
+      while (pos !== -1) {
+        var qty = 1;
+        var before = searchStr.slice(Math.max(0, pos - 6), pos);
+        var after = searchStr.slice(pos + key.length, pos + key.length + 8);
+
+        var prefixMatch = before.match(/(?:(\d+)|([两二三四五六七八九十]))([个部块把张根条枚只瓶盒份件x×*])?$/);
+        if (prefixMatch) {
+          if (prefixMatch[1]) {
+            qty = Math.max(1, parseInt(prefixMatch[1], 10));
+          } else if (prefixMatch[2] && (prefixMatch[2] === "两" || prefixMatch[3])) {
+            qty = cnNumMap[prefixMatch[2]] || 1;
+          }
+        } else {
+          var suffixMatch = after.match(/^(?:[x×*](\d+)|(\d+)[个部块把张根条枚只瓶盒份件])/);
+          if (suffixMatch) {
+            qty = Math.max(1, parseInt(suffixMatch[1] || suffixMatch[2], 10));
+          }
+        }
+
+        totalCount += qty;
+        var mask = new Array(key.length + 1).join("\u0000");
+        searchStr = searchStr.slice(0, pos) + mask + searchStr.slice(pos + key.length);
+        pos = searchStr.indexOf(key, pos + key.length);
+      }
+
+      if (totalCount > 0) {
+        found.push({
+          name: item.name,
+          count: Math.min(totalCount, item.count)
+        });
+      }
+    });
+
+    return found;
+  }
+
+  function applyInventoryChanges(backpack, consumedEntries, gainedEntries) {
+    if (!Array.isArray(backpack)) return;
+    (consumedEntries || []).forEach(function (entry) {
+      if (!entry || !entry.name) return;
+      var remaining = Math.max(1, entry.count || 1);
+      while (remaining > 0) {
+        var rIdx = findBackpackMatchIndex(backpack, entry.name, false);
+        if (rIdx === -1) break;
+        var deduct = Math.min(remaining, backpack[rIdx].count);
+        backpack[rIdx].count -= deduct;
+        remaining -= deduct;
+        if (backpack[rIdx].count <= 0) {
+          backpack.splice(rIdx, 1);
+        }
+      }
+    });
+
+    (gainedEntries || []).forEach(function (entry) {
+      if (!entry || !entry.name || isEmptyItemToken(entry.name)) return;
+      var addCount = Math.max(1, entry.count || 1);
+      var aIdx = findBackpackMatchIndex(backpack, entry.name, true);
+      if (aIdx !== -1) {
+        backpack[aIdx].count += addCount;
+      } else {
+        backpack.push({ name: entry.name, count: addCount });
+      }
+    });
+  }
+
+  function applyStatDeltaForField(key, delta) {
+    if (!delta || isNaN(Number(delta))) return;
+    var book = activeWorldbook || createBuiltinWorldbook();
+    var field = (book.statFields || []).find(function (f) { return f.key === key; });
+    if (!field && gameState.stats[key] === undefined) return;
+    var cur = Number(gameState.stats[key]);
+    if (isNaN(cur)) cur = 0;
+    var next = cur + Number(delta);
+    var minVal = (field && field.min !== undefined) ? field.min : 0;
+    var maxVal = (key === "energy" && gameState.stats.maxEnergy != null)
+      ? gameState.stats.maxEnergy
+      : (field && field.max !== undefined ? field.max : null);
+    if (minVal !== undefined && minVal !== null && next < minVal) next = minVal;
+    if (maxVal !== undefined && maxVal !== null && next > maxVal) next = maxVal;
+    gameState.stats[key] = next;
+  }
+
+  function parseAndApplyState(rawText, userText) {
+    var extracted = extractStateBlock(rawText);
+    var displayText = extracted.displayText;
+    var parsedState = parseStatePayload(extracted.payload, gameState.backpack);
+    var synthInfo = extractSynthesisBlockInfo(rawText);
+
+    // 1. 动态状态字段变更（statDeltas / statSets）及旧版字段兼容
+    var updatedKeys = {};
+    Object.keys(parsedState.statDeltas || {}).forEach(function (sk) {
+      applyStatDeltaForField(sk, parsedState.statDeltas[sk]);
+      updatedKeys[sk] = true;
+    });
+    if (parsedState.moneyDelta && !updatedKeys.money) {
+      applyStatDeltaForField("money", parsedState.moneyDelta);
+    }
+    if (parsedState.energyDelta && !updatedKeys.energy) {
+      applyStatDeltaForField("energy", parsedState.energyDelta);
+    }
+    if (parsedState.shockDelta && !updatedKeys.shock) {
+      applyStatDeltaForField("shock", parsedState.shockDelta);
+    }
+    Object.keys(parsedState.statSets || {}).forEach(function (sk) {
+      var val = parsedState.statSets[sk];
+      if (val !== undefined && val !== null && String(val).trim() !== "" && !isEmptyItemToken(String(val))) {
+        gameState.stats[sk] = val;
+      }
+    });
+    if (parsedState.location) {
+      gameState.location = parsedState.location;
+    }
+
+    // 2. 合成与物品增减
+    var statusFail = parseBooleanOrNull(parsedState.status) === false;
+    var textFail = /(?:合成失败|融合失败|未能合成|合成中断|无法融合|材料不足)/.test(displayText) && !synthInfo.hasTag;
+    var explicitFailure = parsedState.success === false || statusFail || synthInfo.failed || textFail;
+
+    if (!explicitFailure) {
+      var gainedList = parsedState.gained.slice();
+      if (gainedList.length === 0 && synthInfo.hasTag && synthInfo.products.length > 0) {
+        gainedList = synthInfo.products.slice();
+      }
+
+      var consumedList = parsedState.consumed.slice();
+      var synthesisSucceeded = synthInfo.hasTag || parsedState.success === true || (isSynthesisCommand(userText) && gainedList.length > 0);
+      if (consumedList.length === 0 && synthesisSucceeded && userText) {
+        consumedList = extractMaterialsFromUserText(userText, gameState.backpack);
+      }
+
+      applyInventoryChanges(gameState.backpack, consumedList, gainedList);
+    }
+
+    if (parsedState.memory && gameState.settings.autoEnhance) {
+      gameState.memories.unshift({
+        id: "m_" + Date.now(),
+        category: synthInfo.hasTag ? "核心造物" : "世界动态",
+        pinned: false,
+        text: parsedState.memory
+      });
+    }
+
     return displayText;
   }
 
@@ -1812,80 +3624,148 @@
   }
 
   // 暴露给 HTML 内联事件处理器的全局函数
-  window.openOverlay = openOverlay;
-  window.closeOverlay = closeOverlay;
-  window.fillAndSend = fillAndSend;
-  window.handleSend = handleSend;
-  window.updateSynthSelectedBtn = updateSynthSelectedBtn;
-  window.synthesizeSelectedItems = synthesizeSelectedItems;
-  window.addManualItem = addManualItem;
-  window.saveSlot = saveSlot;
-  window.loadSlot = loadSlot;
-  window.exportSaveCode = exportSaveCode;
-  window.importSaveCode = importSaveCode;
-  window.resetCurrentGame = resetCurrentGame;
-  window.switchProviderMode = switchProviderMode;
-  window.toggleKeyVisibility = toggleKeyVisibility;
-  window.onGeminiModelSelectChange = onGeminiModelSelectChange;
-  window.onGeminiCustomModelInput = onGeminiCustomModelInput;
-  window.refreshGeminiModels = refreshGeminiModels;
-  window.saveGeminiConfig = saveGeminiConfig;
-  window.clearGeminiKey = clearGeminiKey;
-  window.saveCustomApi = saveCustomApi;
-  window.testApiConnection = testApiConnection;
-  window.selectEngine = selectEngine;
-  window.setThinkingLevel = setThinkingLevel;
-  window.setStoryLength = setStoryLength;
-  window.switchMemTab = switchMemTab;
-  window.filterMemories = filterMemories;
-  window.addMemoryItem = addMemoryItem;
-  window.toggleAutoEnhance = toggleAutoEnhance;
-  window.runDeepMemoryEnhance = runDeepMemoryEnhance;
-  window.forceRefreshPage = forceRefreshPage;
-  window.checkForUpdates = checkForUpdates;
+  if (typeof window !== "undefined") {
+    window.openOverlay = openOverlay;
+    window.closeOverlay = closeOverlay;
+    window.enterWorldbook = enterWorldbook;
+    window.returnToLobby = returnToLobby;
+    window.openWorldbookEditor = openWorldbookEditor;
+    window.addEditorItemRow = addEditorItemRow;
+    window.addEditorStatRow = addEditorStatRow;
+    window.addEditorQuickRow = addEditorQuickRow;
+    window.saveWorldbookFromEditor = saveWorldbookFromEditor;
+    window.generateWorldbookWithAI = generateWorldbookWithAI;
+    window.duplicateWorldbook = duplicateWorldbook;
+    window.confirmDeleteWorldbook = confirmDeleteWorldbook;
+    window.restoreBuiltinWorldbook = restoreBuiltinWorldbook;
+    window.exportWorldbook = exportWorldbook;
+    window.handleWorldbookFileSelect = handleWorldbookFileSelect;
+    window.importWorldbookFromTextarea = importWorldbookFromTextarea;
+    window.fillAndSend = fillAndSend;
+    window.handleSend = handleSend;
+    window.updateSynthSelectedBtn = updateSynthSelectedBtn;
+    window.synthesizeSelectedItems = synthesizeSelectedItems;
+    window.addManualItem = addManualItem;
+    window.saveSlot = saveSlot;
+    window.loadSlot = loadSlot;
+    window.exportSaveCode = exportSaveCode;
+    window.importSaveCode = importSaveCode;
+    window.resetCurrentGame = resetCurrentGame;
+    window.switchProviderMode = switchProviderMode;
+    window.toggleKeyVisibility = toggleKeyVisibility;
+    window.onGeminiModelSelectChange = onGeminiModelSelectChange;
+    window.onGeminiCustomModelInput = onGeminiCustomModelInput;
+    window.refreshGeminiModels = refreshGeminiModels;
+    window.saveGeminiConfig = saveGeminiConfig;
+    window.clearGeminiKey = clearGeminiKey;
+    window.saveCustomApi = saveCustomApi;
+    window.testApiConnection = testApiConnection;
+    window.selectEngine = selectEngine;
+    window.setThinkingLevel = setThinkingLevel;
+    window.setStoryLength = setStoryLength;
+    window.switchMemTab = switchMemTab;
+    window.filterMemories = filterMemories;
+    window.addMemoryItem = addMemoryItem;
+    window.toggleAutoEnhance = toggleAutoEnhance;
+    window.runDeepMemoryEnhance = runDeepMemoryEnhance;
+    window.forceRefreshPage = forceRefreshPage;
+    window.checkForUpdates = checkForUpdates;
+  }
 
-  document.addEventListener("DOMContentLoaded", function () {
-    try {
-      loadApiConfig();
-      var saved = safeStore.get(AUTOSAVE_STORAGE_KEY);
-      if (saved) {
-        try {
-          var parsed = JSON.parse(saved);
-          if (parsed && parsed.stats && Array.isArray(parsed.memories)) {
-            migrateLegacyCustomSettings(parsed);
-            gameState = mergeGameState(parsed);
-            rebuildStreamFromHistory();
-          }
-        } catch (e) {}
-      }
-      syncUI();
-      if (startupMigratedFromModel) {
-        showToast("检测到旧版已下架模型「" + startupMigratedFromModel + "」，已自动迁移为 " + DEFAULT_GEMINI_MODEL, 4500);
-        startupMigratedFromModel = "";
-      }
+  if (typeof document !== "undefined") {
+    document.addEventListener("DOMContentLoaded", function () {
+      try {
+        loadApiConfig();
+        loadWorldbooks();
+        migrateLegacySavesIfNeeded();
+        activeWorldbook = worldbooks[0] || createBuiltinWorldbook();
+        gameState = createDefaultGameState(activeWorldbook);
 
-      var textarea = document.getElementById("action-input");
-      if (textarea) {
-        textarea.addEventListener("input", function () {
-          autoResizeTextarea(textarea);
-        });
-        textarea.addEventListener("keydown", function (e) {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            handleSend();
-          }
-        });
-      }
+        // 进入网页先显示「世界书大厅」
+        var lobbyEl = document.getElementById("lobby-view");
+        var gameEl = document.getElementById("game-view");
+        if (lobbyEl) lobbyEl.style.display = "flex";
+        if (gameEl) gameEl.style.display = "none";
 
-      // 异步检查版本更新，不阻塞首屏渲染
-      checkForUpdates(false);
-    } catch (initErr) {
-      var banner = document.getElementById("error-banner");
-      var text = document.getElementById("error-text");
-      if (banner && text) {
-        text.textContent = "初始化异常：" + (initErr.message || String(initErr));
-        banner.style.display = "flex";
+        renderLobby();
+        syncSettingsUI();
+        if (startupMigratedFromModel) {
+          showToast("检测到旧版已下架模型「" + startupMigratedFromModel + "」，已自动迁移为 " + DEFAULT_GEMINI_MODEL, 4500);
+          startupMigratedFromModel = "";
+        }
+
+        var textarea = document.getElementById("action-input");
+        if (textarea) {
+          textarea.addEventListener("input", function () {
+            autoResizeTextarea(textarea);
+          });
+          textarea.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              handleSend();
+            }
+          });
+        }
+
+        // 异步检查版本更新，不阻塞首屏渲染
+        checkForUpdates(false);
+      } catch (initErr) {
+        var banner = document.getElementById("error-banner");
+        var text = document.getElementById("error-text");
+        if (banner && text) {
+          text.textContent = "初始化异常：" + (initErr.message || String(initErr));
+          banner.style.display = "flex";
+        }
       }
-    }
-  });
+    });
+  }
+
+  // Node 测试环境导出（浏览器中忽略）
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+      APP_VERSION: APP_VERSION,
+      BUILTIN_WORLDBOOK_ID: BUILTIN_WORLDBOOK_ID,
+      safeStore: safeStore,
+      clearMemoryStore: function () {
+        Object.keys(memoryFallback).forEach(function (k) { delete memoryFallback[k]; });
+      },
+      createBuiltinWorldbook: createBuiltinWorldbook,
+      createDefaultWorldbookTemplate: createDefaultWorldbookTemplate,
+      normalizeWorldbook: normalizeWorldbook,
+      loadWorldbooks: loadWorldbooks,
+      getWorldbooks: function () { return worldbooks; },
+      saveWorldbookData: saveWorldbookData,
+      duplicateWorldbook: duplicateWorldbook,
+      deleteWorldbookById: deleteWorldbookById,
+      restoreBuiltinWorldbook: restoreBuiltinWorldbook,
+      parseImportedWorldbookJson: parseImportedWorldbookJson,
+      migrateLegacySavesIfNeeded: migrateLegacySavesIfNeeded,
+      getWorldbookAutosaveKey: getWorldbookAutosaveKey,
+      getWorldbookSlotKey: getWorldbookSlotKey,
+      enterWorldbook: enterWorldbook,
+      returnToLobby: returnToLobby,
+      persistAutoSave: persistAutoSave,
+      createDefaultGameState: createDefaultGameState,
+      mergeGameState: mergeGameState,
+      toHalfWidth: toHalfWidth,
+      cleanItemDisplayName: cleanItemDisplayName,
+      normalizeItemKey: normalizeItemKey,
+      parseItemEntry: parseItemEntry,
+      parseItemList: parseItemList,
+      findBackpackMatchIndex: findBackpackMatchIndex,
+      extractStateBlock: extractStateBlock,
+      parseStatePayload: parseStatePayload,
+      extractMaterialsFromUserText: extractMaterialsFromUserText,
+      applyInventoryChanges: applyInventoryChanges,
+      buildSystemInstruction: buildSystemInstruction,
+      parseAndApplyState: parseAndApplyState,
+      getActiveWorldbook: function () { return activeWorldbook; },
+      getGameState: function () { return gameState; },
+      setGameState: function (nextState, wb) {
+        if (wb) activeWorldbook = wb;
+        gameState = mergeGameState(nextState, activeWorldbook);
+        return gameState;
+      }
+    };
+  }
 })();

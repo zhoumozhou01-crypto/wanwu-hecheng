@@ -6,15 +6,15 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#FAF8F5">
-  <title>现代地球：终极万物合成</title>
-  <link rel="stylesheet" href="style.css?v=1.0.1">
+  <title>万物推演 · 世界书互动剧场</title>
+  <link rel="stylesheet" href="style.css?v=1.1.0">
 </head>
 
 <body>
 
   <noscript>
     <div style="padding:16px;background:#FEE2E2;color:#991B1B;font-size:14px;">
-      请启用浏览器的 JavaScript 功能后再运行《现代地球：终极万物合成》。
+      请启用浏览器的 JavaScript 功能后再运行本网页应用。
     </div>
   </noscript>
 
@@ -30,64 +30,84 @@
 
   <div id="toast" class="toast"></div>
 
-  <!-- 顶部导航与状态栏 -->
-  <header>
-    <div class="top-bar">
-      <button class="icon-btn" type="button" onclick="openOverlay('drawer-overlay')" aria-label="控制台">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <path d="M3 6h18M3 12h18M3 18h18" />
-        </svg>
-        <span>控制台</span>
-      </button>
-      <div class="title-box">
-        <h1>现代地球：终极万物合成</h1>
-        <div class="sub" id="header-sub">第1段 · 东京·浅草桥</div>
+  <!-- 世界书大厅视图 -->
+  <section id="lobby-view" class="app-view">
+    <header class="lobby-header">
+      <div class="top-bar">
+        <div class="lobby-brand">
+          <h1>📚 世界书大厅</h1>
+          <div class="sub">选择一部世界书开始推演，或创造专属世界</div>
+        </div>
+        <div class="top-actions">
+          <button class="icon-btn" type="button" onclick="openOverlay('model-overlay')">⚙️ 设置</button>
+        </div>
       </div>
-      <div class="top-actions">
-        <button class="icon-btn" type="button" onclick="openOverlay('memory-overlay')">🧠 记忆</button>
-        <button class="icon-btn" type="button" onclick="openOverlay('model-overlay')">⚙️ 设置</button>
-      </div>
-    </div>
-    <div class="status-strip">
-      <span class="stat-pill">身份 <b id="stat-role">普通青年</b></span>
-      <span class="stat-pill">权限 <b id="stat-perm">Lv.1 万物融汇</b></span>
-      <span class="stat-pill">充能 <b id="stat-energy">100/100</b></span>
-      <span class="stat-pill">资金 <b id="stat-money">¥5,000</b></span>
-      <span class="stat-pill">震动度 <b id="stat-shock">0/100</b></span>
-    </div>
-  </header>
+    </header>
 
-  <!-- 主剧情流 -->
-  <main id="story-stream">
-    <article class="story-card" data-turn="1">
-      <div class="card-meta">
-        <span>第 1 段 · 序章觉醒</span>
-        <span>2026 · 东京·台东区·浅草桥</span>
+    <div class="lobby-body">
+      <div class="lobby-toolbar">
+        <button class="primary-btn" type="button" onclick="openWorldbookEditor()">＋ 创建世界书</button>
+        <div class="lobby-toolbar-sub">
+          <button class="secondary-btn" type="button" onclick="openOverlay('wb-import-overlay')">📥 导入 JSON</button>
+          <button id="restore-builtin-btn" class="secondary-btn" type="button" style="display:none;"
+            onclick="restoreBuiltinWorldbook()">🔄 恢复默认世界书</button>
+        </div>
       </div>
-      <p>2026年秋，东京台东区浅草桥。高架电车轰隆掠过隅田川畔的老旧街区，空气里混杂着五金机油与便利店关东煮的烟火气。</p>
-      <p>
-        就在刚才，你的视网膜深处无声展开了一座淡金色的多维几何光幕——<strong>【终极万物合成系统】</strong>已绑定成功。不同于任何残缺法则，它凌驾于现代地球的物理常规之上：电子废品、合金材料、生物基因、书籍知识乃至抽象概念，世间万物皆可无条件融合，<strong>100%
-          合成成功</strong>，且必定触发正向跃迁。</p>
-      <p>
-        你低头扫视着出租屋窄小的桌面与脚边的收纳箱，手头正摆着几样随处可见的物件：<strong>两部屏幕碎裂的旧智能手机</strong>、<strong>一块鼓包老化的老式充电宝</strong>，以及一盒从秋叶原旧货摊淘来的<strong>报废电路板与铜线</strong>。
-      </p>
-    </article>
-  </main>
 
-  <!-- 底部行动输入区 -->
-  <footer>
-    <div class="quick-chips">
-      <button class="chip-btn" type="button" onclick="fillAndSend('将桌上的两部旧智能手机放入合成光幕，发动终极合成！')">⚡ 合成两部旧手机</button>
-      <button class="chip-btn" type="button" onclick="fillAndSend('出门前往浅草桥周边的旧货五金街与二手电子摊，搜罗更多可合成的高价值素材。')">🔍
-        搜罗周边素材</button>
-      <button class="chip-btn" type="button" onclick="fillAndSend('仔细检视终极万物合成系统的各项隐藏功能，并用老式充电宝和报废电路板做一次跨界融合测试。')">📊
-        查看系统面板</button>
+      <div id="lobby-api-hint" class="status-badge status-badge-warn" style="display:none;"
+        onclick="openOverlay('model-overlay')">
+        ● 尚未配置 API 密钥，点击此处或右上角「⚙️ 设置」配置后即可游玩与 AI 一键生成
+      </div>
+
+      <div class="section-label" style="margin-top:6px;">📖 全部世界书</div>
+      <div id="worldbook-list" class="wb-list"></div>
+
+      <div class="drawer-footer-meta" style="margin-top:20px;">
+        <span id="lobby-version-label">当前版本 v1.1.0</span>
+        <button class="secondary-btn" type="button" style="min-height:34px;padding:4px 10px;"
+          onclick="checkForUpdates(true)">检查更新</button>
+      </div>
     </div>
-    <div class="input-row">
-      <textarea id="action-input" rows="1" placeholder="输入你的行动或指定任意物品进行合成..."></textarea>
-      <button id="send-btn" type="button" onclick="handleSend()">发送</button>
-    </div>
-  </footer>
+  </section>
+
+  <!-- 游戏主视图 -->
+  <section id="game-view" class="app-view" style="display:none;">
+    <!-- 顶部导航与状态栏 -->
+    <header>
+      <div class="top-bar">
+        <div class="left-actions">
+          <button class="icon-btn" type="button" onclick="returnToLobby()" aria-label="返回大厅">← 返回大厅</button>
+          <button class="icon-btn" type="button" onclick="openOverlay('drawer-overlay')" aria-label="控制台">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M3 6h18M3 12h18M3 18h18" />
+            </svg>
+            <span>控制台</span>
+          </button>
+        </div>
+        <div class="title-box">
+          <h1 id="game-title">现代地球：终极万物合成</h1>
+          <div class="sub" id="header-sub">第1段 · 东京·台东区·浅草桥</div>
+        </div>
+        <div class="top-actions">
+          <button class="icon-btn" type="button" onclick="openOverlay('memory-overlay')">🧠 记忆</button>
+          <button class="icon-btn" type="button" onclick="openOverlay('model-overlay')">⚙️ 设置</button>
+        </div>
+      </div>
+      <div id="status-strip" class="status-strip"></div>
+    </header>
+
+    <!-- 主剧情流 -->
+    <main id="story-stream"></main>
+
+    <!-- 底部行动输入区 -->
+    <footer>
+      <div id="quick-chips" class="quick-chips"></div>
+      <div class="input-row">
+        <textarea id="action-input" rows="1" placeholder="输入你的行动或指定任意物品进行合成..."></textarea>
+        <button id="send-btn" type="button" onclick="handleSend()">发送</button>
+      </div>
+    </footer>
+  </section>
 
   <!-- 左侧滑出世界控制台 -->
   <div id="drawer-overlay" class="overlay" onclick="if(event.target===this)closeOverlay('drawer-overlay')">
@@ -98,12 +118,7 @@
       </div>
 
       <div class="section-label">🎒 随身背包（勾选2项以上可合成）</div>
-      <div id="backpack-list">
-        <label class="inv-item"><input type="checkbox" class="inv-check" value="旧智能手机"
-            onchange="updateSynthSelectedBtn()"> <span>旧智能手机 x2</span></label>
-        <label class="inv-item"><input type="checkbox" class="inv-check" value="老式充电宝"
-            onchange="updateSynthSelectedBtn()"> <span>老式充电宝 x1</span></label>
-      </div>
+      <div id="backpack-list"></div>
       <button id="synth-selected-btn" type="button" class="primary-btn" style="display:none;margin-bottom:10px;"
         onclick="synthesizeSelectedItems()">⚡ 立即合成选中物品</button>
       <div style="display:flex;gap:6px;margin-bottom:12px;">
@@ -116,10 +131,10 @@
         <div style="font-size:12px;color:var(--text-sub);">当前坐标</div>
         <div style="font-size:14px;font-weight:700;" id="drawer-location">东京·台东区·浅草桥</div>
         <div style="font-size:12px;color:var(--text-sub);margin-top:8px;">已结识人物</div>
-        <div id="npc-list" style="font-size:13px;margin-top:3px;">• 佐藤健太（隔壁五金铺老板 · 友善）</div>
+        <div id="npc-list" style="font-size:13px;margin-top:3px;"></div>
       </div>
 
-      <div class="section-label">💾 存档与导出</div>
+      <div class="section-label">💾 当前世界书存档与导出</div>
       <div style="display:flex;gap:6px;margin-bottom:8px;">
         <button class="secondary-btn" type="button" style="flex:1;" onclick="saveSlot(1)">存1</button>
         <button class="secondary-btn" type="button" style="flex:1;" onclick="saveSlot(2)">存2</button>
@@ -135,15 +150,124 @@
         <button class="secondary-btn" type="button" style="flex:1;" onclick="exportSaveCode()">导出存档码</button>
         <button class="secondary-btn" type="button" style="flex:1;" onclick="importSaveCode()">导入存档码</button>
       </div>
-      <button class="danger-btn" type="button" style="width:100%;" onclick="resetCurrentGame()">🔄
-        重开新局（保留存档槽与密钥）</button>
+      <button class="danger-btn" type="button" style="width:100%;margin-bottom:8px;" onclick="resetCurrentGame()">🔄
+        重开本世界书（保留存档槽与密钥）</button>
+      <button class="secondary-btn" type="button" style="width:100%;" onclick="closeOverlay('drawer-overlay');returnToLobby();">🏠
+        返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.0.1</span>
+        <span id="drawer-version-label">当前版本 v1.1.0</span>
         <button class="secondary-btn" type="button" style="min-height:34px;padding:4px 10px;"
           onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </aside>
+  </div>
+
+  <!-- 创建 / 编辑世界书弹窗 -->
+  <div id="worldbook-editor-overlay" class="overlay"
+    onclick="if(event.target===this)closeOverlay('worldbook-editor-overlay')">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2 id="wb-editor-title">✨ 创建世界书</h2>
+        <button class="close-btn" type="button" onclick="closeOverlay('worldbook-editor-overlay')">取消</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-card" style="background:var(--accent-soft);border-color:#F3C5BA;">
+          <div class="section-label" style="margin-top:0;color:var(--accent);">🪄 AI 一键生成全部设定</div>
+          <textarea id="wb-ai-idea" class="field-input" rows="2"
+            placeholder="输入一句话想法，例如：修仙世界里我是个能复制功法的废柴"></textarea>
+          <button id="wb-ai-gen-btn" type="button" class="primary-btn" onclick="generateWorldbookWithAI()">✨ AI
+            一键生成世界书</button>
+          <p class="helper-text">将调用当前配置的 AI 模型自动填充下方全部字段，生成后你仍可逐项修改再保存。</p>
+        </div>
+
+        <input type="hidden" id="wb-edit-id" value="">
+
+        <div class="section-label">世界书名称 *</div>
+        <input id="wb-name" class="field-input" placeholder="例如：太初问道：无上功法复制录">
+
+        <div class="section-label">一句话简介</div>
+        <input id="wb-summary" class="field-input" placeholder="展示在世界书大厅卡片上的简要介绍">
+
+        <div class="section-label">标签（用逗号分隔）</div>
+        <input id="wb-tags" class="field-input" placeholder="例如：修仙, 复制流, 废柴逆袭">
+
+        <div class="wb-grid-2">
+          <div>
+            <div class="section-label" style="margin-top:4px;">玩家身份</div>
+            <input id="wb-identity" class="field-input" placeholder="例如：青云宗外门杂役">
+          </div>
+          <div>
+            <div class="section-label" style="margin-top:4px;">初始地点</div>
+            <input id="wb-location" class="field-input" placeholder="例如：青云宗外门柴房">
+          </div>
+        </div>
+
+        <div class="section-label">世界背景设定</div>
+        <textarea id="wb-world-setting" class="field-input" rows="3"
+          placeholder="描述世界观时代、力量体系、地理势力与日常氛围..."></textarea>
+
+        <div class="section-label">核心规则 / 金手指</div>
+        <textarea id="wb-core-rules" class="field-input" rows="3"
+          placeholder="描述主角外挂、合成规则或世界运行铁律..."></textarea>
+
+        <div class="section-label">AI 叙事风格提示</div>
+        <textarea id="wb-narrative-prompt" class="field-input" rows="2"
+          placeholder="描述希望 AI 采用的文风、节奏与描写侧重点..."></textarea>
+
+        <div class="section-label">开场白 *</div>
+        <textarea id="wb-opening-text" class="field-input" rows="4"
+          placeholder="进入游戏第 1 段显示给玩家的开篇剧情..."></textarea>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
+          <div class="section-label" style="margin:0;">🎒 初始物品</div>
+          <button type="button" class="secondary-btn" style="min-height:34px;padding:4px 10px;font-size:12px;"
+            onclick="addEditorItemRow()">＋ 添加物品</button>
+        </div>
+        <div id="wb-items-editor" class="wb-rows-box"></div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;">
+          <div class="section-label" style="margin:0;">📊 状态栏字段（可增删）</div>
+          <button type="button" class="secondary-btn" style="min-height:34px;padding:4px 10px;font-size:12px;"
+            onclick="addEditorStatRow()">＋ 添加字段</button>
+        </div>
+        <div id="wb-stats-editor" class="wb-rows-box"></div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;">
+          <div class="section-label" style="margin:0;">⚡ 快捷行动按钮（可选）</div>
+          <button type="button" class="secondary-btn" style="min-height:34px;padding:4px 10px;font-size:12px;"
+            onclick="addEditorQuickRow()">＋ 添加快捷按钮</button>
+        </div>
+        <div id="wb-quick-editor" class="wb-rows-box"></div>
+
+        <button type="button" class="primary-btn" style="margin-top:16px;" onclick="saveWorldbookFromEditor()">💾
+          保存世界书</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 导入世界书弹窗（支持原生格式与 SillyTavern 酒馆 JSON） -->
+  <div id="wb-import-overlay" class="overlay" onclick="if(event.target===this)closeOverlay('wb-import-overlay')">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2>📥 导入世界书 JSON</h2>
+        <button class="close-btn" type="button" onclick="closeOverlay('wb-import-overlay')">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-card">
+          <div class="section-label" style="margin-top:0;">从本地文件导入</div>
+          <input id="wb-import-file" type="file" accept=".json,application/json" class="field-input"
+            style="padding:8px;" onchange="handleWorldbookFileSelect(event)">
+          <p class="helper-text">支持本应用导出的世界书 JSON，也兼容 SillyTavern（酒馆）世界书 / 角色卡 JSON（会自动将
+            <code>entries</code> 内的 <code>content</code> 合并为世界背景并尽量映射其他设定）。</p>
+        </div>
+
+        <div class="section-label">或直接粘贴 JSON 内容</div>
+        <textarea id="wb-import-textarea" class="field-input" rows="6"
+          placeholder="将世界书 JSON 或 SillyTavern 酒馆 JSON 粘贴到此处..."></textarea>
+        <button type="button" class="primary-btn" onclick="importWorldbookFromTextarea()">导入并保存到世界书大厅</button>
+      </div>
+    </div>
   </div>
 
   <!-- AI 设置、模型与叙事偏好弹窗 -->
@@ -152,6 +276,9 @@
       <div class="modal-head">
         <h2>⚙️ AI 设置与叙事偏好</h2>
         <button class="close-btn" type="button" onclick="closeOverlay('model-overlay')">完成</button>
+      </div>
+      <div class="modal-body">
+        <div id="api-status-badge" class="status-badge status-badge-warn">● 未配置 API 密钥 · 请在下方填写密钥</div>
 
         <div class="section-label">🧠 思考深度</div>
         <div class="seg-row" style="margin:6px 0 4px;">
@@ -159,10 +286,7 @@
           <button class="seg-btn" type="button" id="think-medium" onclick="setThinkingLevel('medium')">中</button>
           <button class="seg-btn" type="button" id="think-high" onclick="setThinkingLevel('high')">高</button>
         </div>
-        <p class="helper-text" style="margin-top:4px;">思考深度越高推理越充分但耗时更长，默认「低」响应最快。</p>
-      </div>
-      <div class="modal-body">
-        <div id="api-status-badge" class="status-badge status-badge-warn">● 未配置 API 密钥 · 请在下方填写密钥</div>
+        <p class="helper-text" style="margin-top:4px;margin-bottom:12px;">思考深度越高推理越充分但耗时更长，默认「低」响应最快。</p>
 
         <div class="section-label">接口模式</div>
         <div class="seg-row" style="margin-top:4px;">
@@ -236,23 +360,23 @@
         <div id="engine-cards">
           <div class="select-card active" data-engine="pro" onclick="selectEngine('pro', this)">
             <div class="sc-title"><span>全能严谨推演引擎</span><span>默认</span></div>
-            <div class="sc-desc">逻辑推演极其细腻，擅长复杂科技树原理、现代商战与多方势力博弈。</div>
+            <div class="sc-desc">逻辑推演极其细腻，擅长复杂科技树/修炼原理、多方势力博弈与事件因果。</div>
           </div>
           <div class="select-card" data-engine="flash" onclick="selectEngine('flash', this)">
             <div class="sc-title"><span>极速灵感流引擎</span><span>高速</span></div>
-            <div class="sc-desc">节奏明快爽利，适合高频连续合成实验与快节奏现代都市爽文推演。</div>
+            <div class="sc-desc">节奏明快爽利，减少冗长铺垫，迅速给出令人惊喜的合成反馈与行动推进。</div>
           </div>
           <div class="select-card" data-engine="wild" onclick="selectEngine('wild', this)">
             <div class="sc-title"><span>脑洞暴击引擎</span><span>创意</span></div>
-            <div class="sc-desc">触发离谱跨界合成暴击，赋予造物意想不到的概念级黑科技特性。</div>
+            <div class="sc-desc">触发离谱跨界合成暴击，赋予造物意想不到的概念级特性。</div>
           </div>
           <div class="select-card" data-engine="hardcore" onclick="selectEngine('hardcore', this)">
-            <div class="sc-title"><span>硬核黑科技引擎</span><span>写实</span></div>
-            <div class="sc-desc">侧重真实物理参数、材料学细节与全网/科研界震惊连锁反应。</div>
+            <div class="sc-title"><span>硬核推演引擎</span><span>写实</span></div>
+            <div class="sc-desc">侧重真实规则参数、细节推演与世界多方势力的连锁反应。</div>
           </div>
           <div class="select-card" data-engine="literary" onclick="selectEngine('literary', this)">
             <div class="sc-title"><span>细腻文豪引擎</span><span>沉浸</span></div>
-            <div class="sc-desc">增强都市烟火气、人物微表情反差与长篇小说画面质感。</div>
+            <div class="sc-desc">增强环境烟火气、人物微表情反差与长篇小说画面质感。</div>
           </div>
         </div>
 
@@ -329,7 +453,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.0.1"></script>
+  <script src="app.js?v=1.1.0"></script>
 </body>
 
 </html>

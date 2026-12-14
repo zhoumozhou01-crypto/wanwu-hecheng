@@ -1,5 +1,5 @@
 {
-  "version": "1.0.1",
+  "version": "1.1.0",
   "updatedAt": "2026-12-14",
-  "notes": "移除已下架的 Gemini 2.5 / 3 Pro 预览版模型，默认模型升级为 gemini-4-hydrogen，支持 Gemini 4 系列与最新别名"
+  "notes": "新增「世界书大厅」与多世界书系统：支持内置世界书、自定义创建与 AI 一键生成、编辑/复制/删除/导入导出（兼容 SillyTavern 酒馆 JSON）、各世界书独立存档与动态状态栏"
 }
