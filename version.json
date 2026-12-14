@@ -1,0 +1,5 @@
+{
+  "version": "1.0.0",
+  "updatedAt": "2026-12-14",
+  "notes": "静态站点初始发布：支持 Google AI Studio REST 调用、多模型选择与手动输入、手机端优化与版本热更新"
+}
