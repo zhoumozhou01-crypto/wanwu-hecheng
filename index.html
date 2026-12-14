@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#FAF8F5">
   <title>万物推演 · 世界书互动剧场</title>
-  <link rel="stylesheet" href="style.css?v=1.1.1">
+  <link rel="stylesheet" href="style.css?v=1.2.0">
 </head>
 
 <body>
@@ -63,7 +63,7 @@
       <div id="worldbook-list" class="wb-list"></div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.1.1</span>
+        <span id="lobby-version-label">当前版本 v1.2.0</span>
         <button class="secondary-btn" type="button" style="min-height:34px;padding:4px 10px;"
           onclick="checkForUpdates(true)">检查更新</button>
       </div>
@@ -157,7 +157,7 @@
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.1.1</span>
+        <span id="drawer-version-label">当前版本 v1.2.0</span>
         <button class="secondary-btn" type="button" style="min-height:34px;padding:4px 10px;"
           onclick="checkForUpdates(true)">检查更新</button>
       </div>
@@ -279,26 +279,94 @@
         <button class="close-btn" type="button" onclick="closeOverlay('model-overlay')">完成</button>
       </div>
       <div class="modal-body">
-        <div id="api-status-badge" class="status-badge status-badge-warn">● 未配置 API 密钥 · 请在下方填写密钥</div>
+        <div id="api-status-badge" class="status-badge status-badge-warn">● 尚未配对 Grok 订阅 · 请在下方输入访问密码</div>
 
-        <div class="section-label">🧠 思考深度</div>
-        <div class="seg-row" style="margin:6px 0 4px;">
-          <button class="seg-btn active" type="button" id="think-low" onclick="setThinkingLevel('low')">低（更快）</button>
-          <button class="seg-btn" type="button" id="think-medium" onclick="setThinkingLevel('medium')">中</button>
-          <button class="seg-btn" type="button" id="think-high" onclick="setThinkingLevel('high')">高</button>
+        <div class="section-label" style="margin-top:4px;">🌐 AI 来源</div>
+        <div class="source-radio-row" role="radiogroup" aria-label="AI 来源">
+          <label class="source-radio-card active" id="source-card-grok" onclick="selectAiSource('grok')">
+            <input type="radio" name="ai-source" id="source-radio-grok" value="grok" checked onchange="selectAiSource('grok')">
+            <div>
+              <div class="source-radio-title">Grok 订阅（推荐）</div>
+              <div class="source-radio-desc">直连电脑端网关，免 API 计费</div>
+            </div>
+          </label>
+          <label class="source-radio-card" id="source-card-gemini" onclick="selectAiSource('gemini')">
+            <input type="radio" name="ai-source" id="source-radio-gemini" value="gemini" onchange="selectAiSource('gemini')">
+            <div>
+              <div class="source-radio-title">Gemini 密钥</div>
+              <div class="source-radio-desc">Google AI Studio 或自定义接口</div>
+            </div>
+          </label>
         </div>
-        <p class="helper-text" style="margin-top:4px;margin-bottom:12px;">思考深度越高推理越充分但耗时更长，默认「低」响应最快。</p>
 
-        <div class="section-label">接口模式</div>
-        <div class="seg-row" style="margin-top:4px;">
-          <button class="seg-btn active" type="button" id="mode-gemini-btn"
-            onclick="switchProviderMode('gemini')">Google AI Studio</button>
-          <button class="seg-btn" type="button" id="mode-openai-btn" onclick="switchProviderMode('openai')">自定义 OpenAI
-            兼容接口</button>
+        <!-- Grok 订阅设置区 -->
+        <div id="grok-config-panel" class="settings-card">
+          <div class="grok-status-row">
+            <div class="grok-status-badges">
+              <span id="grok-online-badge" class="grok-badge grok-badge-pending">检测电脑状态中...</span>
+              <span id="grok-pair-badge" class="grok-badge grok-badge-warn">未配对</span>
+              <span id="grok-endpoint-short" class="grok-endpoint-text">网关：待获取</span>
+            </div>
+            <button id="grok-refresh-status-btn" type="button" class="secondary-btn"
+              style="min-height:32px;padding:4px 10px;font-size:12px;" onclick="refreshGrokStatus(true)">🔄 刷新状态</button>
+          </div>
+          <div id="grok-pair-feedback" class="helper-text" style="display:none;margin-bottom:8px;"></div>
+
+          <div class="section-label" style="margin-top:6px;">🔐 访问密码</div>
+          <div class="key-input-wrap">
+            <input id="grok-password" type="password" class="field-input" placeholder="输入电脑端网关访问密码（4~128位）"
+              autocomplete="off" spellcheck="false">
+            <button id="toggle-grok-pwd-btn" type="button" class="secondary-btn"
+              onclick="toggleKeyVisibility('grok-password', this)">显示</button>
+          </div>
+          <div class="btn-row" style="margin-bottom:10px;">
+            <button id="grok-pair-btn" type="button" class="primary-btn" onclick="pairAndSaveGrok()">配对/保存</button>
+            <button id="grok-test-btn" type="button" class="secondary-btn" onclick="testGrokConnection()">测试连接</button>
+            <button type="button" class="danger-btn" onclick="clearGrokPassword()">清除密码</button>
+          </div>
+          <div id="grok-test-result" class="grok-test-result" style="display:none;"></div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0 6px;flex-wrap:wrap;">
+            <div class="section-label" style="margin:0;">🤖 选择 Grok 模型</div>
+            <button id="grok-refresh-models-btn" type="button" class="secondary-btn"
+              style="min-height:32px;padding:4px 10px;font-size:12px;" onclick="refreshGrokModels(true)">🔄 刷新模型</button>
+          </div>
+          <select id="grok-model-select" class="field-input" onchange="onGrokModelSelectChange()">
+            <option value="grok-4.7">Grok 4.7（最强，推荐）</option>
+            <option value="grok-4.6">Grok 4.6</option>
+            <option value="grok-4.5">Grok 4.5</option>
+          </select>
+
+          <div style="margin-top:8px;">
+            <div class="section-label" style="margin:6px 0 4px;">⏱️ Grok 首字节超时（秒，最小 90 秒）</div>
+            <input id="grok-first-byte-timeout-sec" type="number" min="90" max="300" step="5" class="field-input" value="120"
+              oninput="onGrokTimeoutChange()" onchange="onGrokTimeoutCommit()">
+          </div>
+          <p class="helper-text">
+            Grok 会先进行深度思考再输出首字（通常需 10~40 秒），因此首字节超时默认 120 秒（最小 90 秒）。密码仅保存在当前浏览器 <code>localStorage</code> 中。
+          </p>
         </div>
 
-        <!-- Google AI Studio 设置面板 -->
-        <div id="gemini-config-panel" class="settings-card">
+        <!-- Gemini / 自定义接口设置区 -->
+        <div id="gemini-source-wrapper" style="display:none;">
+          <div class="section-label">🧠 思考深度</div>
+          <div class="seg-row" style="margin:6px 0 4px;">
+            <button class="seg-btn active" type="button" id="think-low" onclick="setThinkingLevel('low')">低（更快）</button>
+            <button class="seg-btn" type="button" id="think-medium" onclick="setThinkingLevel('medium')">中</button>
+            <button class="seg-btn" type="button" id="think-high" onclick="setThinkingLevel('high')">高</button>
+          </div>
+          <p class="helper-text" style="margin-top:4px;margin-bottom:12px;">思考深度越高推理越充分但耗时更长，默认「低」响应最快。</p>
+
+          <div class="section-label">接口模式</div>
+          <div class="seg-row" style="margin-top:4px;">
+            <button class="seg-btn active" type="button" id="mode-gemini-btn"
+              onclick="switchProviderMode('gemini')">Google AI Studio</button>
+            <button class="seg-btn" type="button" id="mode-openai-btn" onclick="switchProviderMode('openai')">自定义 OpenAI
+              兼容接口</button>
+          </div>
+
+          <!-- Google AI Studio 设置面板 -->
+          <div id="gemini-config-panel" class="settings-card">
           <div class="section-label" style="margin-top:0;">🔑 Google AI Studio API 密钥</div>
           <div class="key-input-wrap">
             <input id="gemini-api-key" type="password" class="field-input" placeholder="粘贴 Google AI Studio API 密钥（如 AIza... 或 AQ....）"
@@ -388,7 +456,8 @@
             <button type="button" class="primary-btn" onclick="saveCustomApi()">保存并启用此接口</button>
             <button type="button" class="secondary-btn" onclick="testApiConnection()">测试连接</button>
           </div>
-          <p class="helper-text">支持任何兼容 OpenAI <code>/chat/completions</code> 协议的接口（需接口支持浏览器跨域 CORS）。</p>
+            <p class="helper-text">支持任何兼容 OpenAI <code>/chat/completions</code> 协议的接口（需接口支持浏览器跨域 CORS）。</p>
+          </div>
         </div>
 
         <div class="section-label">选择推演风格引擎</div>
@@ -488,7 +557,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.1.1"></script>
+  <script src="app.js?v=1.2.0"></script>
 </body>
 
 </html>

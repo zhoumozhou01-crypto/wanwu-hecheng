@@ -1,5 +1,5 @@
 {
-  "version": "1.1.1",
+  "version": "1.2.0",
   "updatedAt": "2026-12-14",
-  "notes": "默认模型切换为 gemini-3-flash-preview，新增 503/500/429/首字节超时自动回退链、会话优先模型记忆与「模型测速」工具，支持 AQ. 与 AIza 密钥并完善中文错误分类"
+  "notes": "新增「Grok 订阅」AI 提供方与统一 aiProvider 抽象：支持自动读取 grok-endpoint.json、网关在线检测与密码配对、Grok SSE 流式输出（过滤思考过程并支持 120 秒首字节超时）、断线重查网关并重试，以及与 Gemini 密钥/自定义接口自由切换"
 }

@@ -1,10 +1,13 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.1.1";
+  var APP_VERSION = "1.2.0";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var RELOAD_GUARD_KEY = "synth_earth_reloaded_for";
   var API_CONFIG_STORAGE_KEY = "synth_earth_api_config";
+  var GROK_PASSWORD_STORAGE_KEY = "synth_grok_password";
+  var GROK_PAIRED_STORAGE_KEY = "synth_grok_paired";
+  var GROK_ENDPOINT_STORAGE_KEY = "synth_grok_endpoint";
   var WORLDBOOKS_STORAGE_KEY = "synth_earth_worldbooks";
   var BUILTIN_WORLDBOOK_ID = "wb_modern_synth";
   var LEGACY_AUTOSAVE_KEY = "synth_earth_autosave";
@@ -14,6 +17,14 @@
   var DEFAULT_GEMINI_MODEL = "gemini-3-flash-preview";
   var DEFAULT_FIRST_BYTE_TIMEOUT_SEC = 30;
   var DEFAULT_FALLBACK_CHAIN = ["gemini-3-flash-preview", "gemini-flash-lite-latest"];
+  var DEFAULT_GROK_MODEL = "grok-4.7";
+  var DEFAULT_GROK_FIRST_BYTE_TIMEOUT_SEC = 120;
+  var MIN_GROK_FIRST_BYTE_TIMEOUT_SEC = 90;
+  var DEFAULT_GROK_MODELS = [
+    { id: "grok-4.7", name: "Grok 4.7（最强，推荐）" },
+    { id: "grok-4.6", name: "Grok 4.6" },
+    { id: "grok-4.5", name: "Grok 4.5" }
+  ];
   var PRESET_GEMINI_MODELS = [
     { id: "gemini-3-flash-preview", label: "gemini-3-flash-preview（推荐 · 免费可用）" },
     { id: "gemini-flash-lite-latest", label: "gemini-flash-lite-latest（极速 · 免费可用）" },
@@ -228,7 +239,8 @@
 
   function createDefaultApiConfig() {
     return {
-      providerMode: "gemini",
+      providerMode: "grok",
+      providerChosen: false,
       geminiKey: "",
       geminiModel: DEFAULT_GEMINI_MODEL,
       geminiCustomModel: "",
@@ -237,7 +249,9 @@
       fallbackChain: DEFAULT_FALLBACK_CHAIN.slice(),
       customUrl: "",
       customKey: "",
-      customModel: ""
+      customModel: "",
+      grokModel: DEFAULT_GROK_MODEL,
+      grokFirstByteTimeoutSec: DEFAULT_GROK_FIRST_BYTE_TIMEOUT_SEC
     };
   }
 
@@ -253,6 +267,9 @@
   var lastRefreshedGeminiModels = [];
   var isBenchmarking = false;
   var benchmarkResultsCache = [];
+  var grokEndpointCache = "";
+  var grokAvailableModels = DEFAULT_GROK_MODELS.slice();
+  var grokHealthState = { checked: false, online: false, pairingOpen: null, endpoint: "" };
 
   function getWorldbookAutosaveKey(wbId) {
     return "synth_earth_wb_" + (wbId || BUILTIN_WORLDBOOK_ID) + "_autosave";
@@ -771,11 +788,62 @@
     return false;
   }
 
+  function normalizeGrokFirstByteTimeoutSec(val) {
+    var n = Number(val);
+    if (!isFinite(n) || n <= 0) return DEFAULT_GROK_FIRST_BYTE_TIMEOUT_SEC;
+    if (n < MIN_GROK_FIRST_BYTE_TIMEOUT_SEC) return MIN_GROK_FIRST_BYTE_TIMEOUT_SEC;
+    if (n > 300) return 300;
+    return Math.round(n);
+  }
+
+  function getGrokFirstByteTimeoutSec() {
+    return normalizeGrokFirstByteTimeoutSec(apiConfig.grokFirstByteTimeoutSec);
+  }
+
+  function getGrokPassword() {
+    return String(safeStore.get(GROK_PASSWORD_STORAGE_KEY) || "").trim();
+  }
+
+  function setGrokPassword(pwd, paired) {
+    var clean = String(pwd || "").trim();
+    if (clean) {
+      safeStore.set(GROK_PASSWORD_STORAGE_KEY, clean);
+      safeStore.set(GROK_PAIRED_STORAGE_KEY, paired ? "1" : "0");
+    } else {
+      safeStore.remove(GROK_PASSWORD_STORAGE_KEY);
+      safeStore.remove(GROK_PAIRED_STORAGE_KEY);
+    }
+  }
+
+  function isGrokPaired() {
+    var pwd = getGrokPassword();
+    if (!pwd) return false;
+    return safeStore.get(GROK_PAIRED_STORAGE_KEY) !== "0";
+  }
+
+  function getEffectiveGrokModel() {
+    return String(apiConfig.grokModel || DEFAULT_GROK_MODEL).trim() || DEFAULT_GROK_MODEL;
+  }
+
+  function formatShortEndpoint(endpointUrl) {
+    var raw = String(endpointUrl || "").trim();
+    if (!raw) return "待获取";
+    try {
+      var u = new URL(raw);
+      return u.host || raw;
+    } catch (e) {
+      return raw.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+    }
+  }
+
   function loadApiConfig() {
     startupMigratedFromModel = "";
     sessionActualModel = "";
+    grokEndpointCache = String(safeStore.get(GROK_ENDPOINT_STORAGE_KEY) || "").trim().replace(/\/+$/, "");
     var raw = safeStore.get(API_CONFIG_STORAGE_KEY);
     var def = createDefaultApiConfig();
+    var savedGrokPwd = getGrokPassword();
+
     if (raw) {
       try {
         var parsed = JSON.parse(raw);
@@ -803,12 +871,29 @@
           apiConfig.fallbackChain = Array.isArray(parsed.fallbackChain)
             ? parseFallbackChain(parsed.fallbackChain)
             : DEFAULT_FALLBACK_CHAIN.slice();
+          apiConfig.grokModel = String(apiConfig.grokModel || DEFAULT_GROK_MODEL).trim() || DEFAULT_GROK_MODEL;
+          apiConfig.grokFirstByteTimeoutSec = normalizeGrokFirstByteTimeoutSec(apiConfig.grokFirstByteTimeoutSec);
+
+          var explicitlyChoseGemini = Boolean(parsed.providerChosen) && (parsed.providerMode === "gemini" || parsed.providerMode === "openai");
+          if (savedGrokPwd && !explicitlyChoseGemini) {
+            apiConfig.providerMode = "grok";
+          } else if (parsed.providerChosen && (parsed.providerMode === "grok" || parsed.providerMode === "gemini" || parsed.providerMode === "openai")) {
+            apiConfig.providerMode = parsed.providerMode;
+          } else if (String(parsed.geminiKey || "").trim()) {
+            apiConfig.providerMode = "gemini";
+          } else if (String(parsed.customUrl || "").trim() && String(parsed.customKey || "").trim()) {
+            apiConfig.providerMode = "openai";
+          } else {
+            apiConfig.providerMode = "grok";
+          }
+
           if (migrated) persistApiConfig();
           return;
         }
       } catch (e) {}
     }
     apiConfig = def;
+    apiConfig.providerMode = "grok";
   }
 
   function persistApiConfig() {
@@ -865,7 +950,12 @@
     if (el) el.classList.add("open");
     if (id === "memory-overlay") renderMemoryList();
     if (id === "drawer-overlay") renderDrawer();
-    if (id === "model-overlay") syncSettingsUI();
+    if (id === "model-overlay") {
+      syncSettingsUI();
+      if (apiConfig.providerMode === "grok") {
+        refreshGrokStatus(false);
+      }
+    }
   }
 
   function closeOverlay(id) {
@@ -885,6 +975,8 @@
     var cUrlEl = document.getElementById("custom-base-url");
     var cKeyEl = document.getElementById("custom-api-key");
     var cModEl = document.getElementById("custom-model-id");
+    var grokModEl = document.getElementById("grok-model-select");
+    var grokTimeEl = document.getElementById("grok-first-byte-timeout-sec");
     if (gKeyEl) apiConfig.geminiKey = gKeyEl.value.trim();
     if (gSelEl && gSelEl.value !== "__custom__") apiConfig.geminiModel = gSelEl.value;
     if (gCustomEl) apiConfig.geminiCustomModel = gCustomEl.value.trim();
@@ -893,6 +985,8 @@
     if (cUrlEl) apiConfig.customUrl = cUrlEl.value.trim();
     if (cKeyEl) apiConfig.customKey = cKeyEl.value.trim();
     if (cModEl) apiConfig.customModel = cModEl.value.trim();
+    if (grokModEl && grokModEl.value) apiConfig.grokModel = grokModEl.value;
+    if (grokTimeEl) apiConfig.grokFirstByteTimeoutSec = normalizeGrokFirstByteTimeoutSec(grokTimeEl.value);
     persistApiConfig();
     updateApiStatusBadge();
     updateActualModelLabels();
@@ -973,10 +1067,95 @@
     syncSettingsUI();
   }
 
+  function renderGrokStatusRow() {
+    if (typeof document === "undefined") return;
+    var onlineEl = document.getElementById("grok-online-badge");
+    var pairEl = document.getElementById("grok-pair-badge");
+    var epEl = document.getElementById("grok-endpoint-short");
+    var paired = isGrokPaired();
+
+    if (onlineEl) {
+      if (!grokHealthState.checked) {
+        onlineEl.className = "grok-badge grok-badge-pending";
+        onlineEl.textContent = "检测电脑状态中...";
+      } else if (grokHealthState.online) {
+        onlineEl.className = "grok-badge grok-badge-ok";
+        onlineEl.textContent = "电脑在线 ✓";
+      } else {
+        onlineEl.className = "grok-badge grok-badge-err";
+        onlineEl.textContent = "电脑离线（电脑关机或网关未运行）";
+      }
+    }
+    if (pairEl) {
+      if (paired) {
+        pairEl.className = "grok-badge grok-badge-ok";
+        pairEl.textContent = "已配对";
+      } else {
+        pairEl.className = "grok-badge grok-badge-warn";
+        pairEl.textContent = "未配对";
+      }
+    }
+    if (epEl) {
+      var ep = grokHealthState.endpoint || grokEndpointCache || "";
+      epEl.textContent = "网关：" + formatShortEndpoint(ep);
+    }
+  }
+
+  function renderGrokModelSelect() {
+    if (typeof document === "undefined") return;
+    var sel = document.getElementById("grok-model-select");
+    if (!sel) return;
+    var list = (Array.isArray(grokAvailableModels) && grokAvailableModels.length)
+      ? grokAvailableModels
+      : DEFAULT_GROK_MODELS;
+    var current = getEffectiveGrokModel();
+    sel.innerHTML = "";
+    list.forEach(function (item) {
+      var opt = document.createElement("option");
+      opt.value = item.id;
+      opt.textContent = item.name || item.id;
+      sel.appendChild(opt);
+    });
+    if (!hasSelectOption(sel, current) && current) {
+      var extraOpt = document.createElement("option");
+      extraOpt.value = current;
+      extraOpt.textContent = current;
+      sel.appendChild(extraOpt);
+    }
+    sel.value = current;
+  }
+
   function syncSettingsUI() {
     if (typeof document === "undefined") return;
-    // 接口模式切换按钮
+    var isGrok = apiConfig.providerMode === "grok";
     var isOpenAI = apiConfig.providerMode === "openai";
+
+    // 顶部「AI 来源」单选
+    var grokCard = document.getElementById("source-card-grok");
+    var geminiCard = document.getElementById("source-card-gemini");
+    var grokRadio = document.getElementById("source-radio-grok");
+    var geminiRadio = document.getElementById("source-radio-gemini");
+    var grokPanel = document.getElementById("grok-config-panel");
+    var geminiWrapper = document.getElementById("gemini-source-wrapper");
+
+    if (grokCard) grokCard.classList.toggle("active", isGrok);
+    if (geminiCard) geminiCard.classList.toggle("active", !isGrok);
+    if (grokRadio) grokRadio.checked = isGrok;
+    if (geminiRadio) geminiRadio.checked = !isGrok;
+    if (grokPanel) grokPanel.style.display = isGrok ? "block" : "none";
+    if (geminiWrapper) geminiWrapper.style.display = isGrok ? "none" : "block";
+
+    // Grok 设置字段
+    var grokPwdEl = document.getElementById("grok-password");
+    if (grokPwdEl && document.activeElement !== grokPwdEl) {
+      grokPwdEl.value = getGrokPassword();
+    }
+    var grokTimeEl = document.getElementById("grok-first-byte-timeout-sec");
+    if (grokTimeEl) grokTimeEl.value = String(getGrokFirstByteTimeoutSec());
+    renderGrokModelSelect();
+    renderGrokStatusRow();
+
+    // 接口模式切换按钮（Gemini / OpenAI）
     var gBtn = document.getElementById("mode-gemini-btn");
     var oBtn = document.getElementById("mode-openai-btn");
     var gPanel = document.getElementById("gemini-config-panel");
@@ -1081,7 +1260,9 @@
   function updateActualModelLabels() {
     if (typeof document === "undefined") return;
     var actualText = "";
-    if (apiConfig.providerMode === "openai") {
+    if (apiConfig.providerMode === "grok") {
+      actualText = "当前实际使用：Grok 订阅 · " + getEffectiveGrokModel();
+    } else if (apiConfig.providerMode === "openai") {
       actualText = "当前实际使用：自定义接口 · " + (apiConfig.customModel || "gpt-4o");
     } else if (sessionActualModel) {
       actualText = "当前实际使用：" + sessionActualModel;
@@ -1092,7 +1273,7 @@
     if (barEl) barEl.textContent = actualText;
     var pillEl = document.getElementById("actual-model-label");
     if (pillEl) {
-      pillEl.textContent = apiConfig.providerMode !== "openai" && sessionActualModel
+      pillEl.textContent = apiConfig.providerMode === "gemini" && sessionActualModel
         ? ("当前实际使用：" + sessionActualModel + "（本会话优先）")
         : actualText;
     }
@@ -1103,7 +1284,21 @@
     var badge = document.getElementById("api-status-badge");
     var lobbyHint = document.getElementById("lobby-api-hint");
     var hasConfig = false;
-    if (apiConfig.providerMode === "openai") {
+    if (apiConfig.providerMode === "grok") {
+      hasConfig = isGrokPaired();
+      if (badge) {
+        if (hasConfig) {
+          badge.className = "status-badge status-badge-green";
+          badge.textContent = "● 已配对 Grok 订阅（本地保存）· 模型：" + getEffectiveGrokModel();
+        } else {
+          badge.className = "status-badge status-badge-warn";
+          badge.textContent = "● 尚未配对 Grok 订阅 · 请在下方输入访问密码并点「配对/保存」";
+        }
+      }
+      if (lobbyHint) {
+        lobbyHint.textContent = "● 尚未配对 Grok 订阅，请先在「⚙️ 设置 → AI 来源」里输入访问密码并点「配对/保存」";
+      }
+    } else if (apiConfig.providerMode === "openai") {
       hasConfig = Boolean(apiConfig.customUrl);
       if (badge) {
         if (hasConfig) {
@@ -1113,6 +1308,9 @@
           badge.className = "status-badge status-badge-warn";
           badge.textContent = "● 已切换自定义接口，但尚未填写接口地址";
         }
+      }
+      if (lobbyHint) {
+        lobbyHint.textContent = "● 尚未配置 API 密钥，点击此处或右上角「⚙️ 设置」配置后即可游玩与 AI 一键生成";
       }
     } else {
       hasConfig = Boolean(apiConfig.geminiKey);
@@ -1125,6 +1323,9 @@
           badge.textContent = "● 未配置 Google AI Studio 密钥 · 请在下方填写后开始推演";
         }
       }
+      if (lobbyHint) {
+        lobbyHint.textContent = "● 尚未配置 API 密钥，点击此处或右上角「⚙️ 设置」配置后即可游玩与 AI 一键生成";
+      }
     }
     if (lobbyHint) {
       lobbyHint.style.display = hasConfig ? "none" : "flex";
@@ -1132,8 +1333,24 @@
     updateActualModelLabels();
   }
 
+  function selectAiSource(source) {
+    if (source === "grok") {
+      apiConfig.providerMode = "grok";
+      apiConfig.providerChosen = true;
+      persistApiConfig();
+      syncSettingsUI();
+      refreshGrokStatus(false);
+    } else {
+      apiConfig.providerMode = apiConfig.providerMode === "openai" ? "openai" : "gemini";
+      apiConfig.providerChosen = true;
+      persistApiConfig();
+      syncSettingsUI();
+    }
+  }
+
   function switchProviderMode(mode) {
     apiConfig.providerMode = mode === "openai" ? "openai" : "gemini";
+    apiConfig.providerChosen = true;
     persistApiConfig();
     syncSettingsUI();
   }
@@ -1220,6 +1437,7 @@
     }
 
     apiConfig.providerMode = "gemini";
+    apiConfig.providerChosen = true;
     apiConfig.geminiKey = keyVal;
     if (selVal !== "__custom__") {
       apiConfig.geminiModel = selVal;
@@ -1256,6 +1474,7 @@
       return;
     }
     apiConfig.providerMode = "openai";
+    apiConfig.providerChosen = true;
     apiConfig.customUrl = url;
     apiConfig.customKey = key;
     apiConfig.customModel = model;
@@ -1652,7 +1871,10 @@
     showToast("正在测试接口连通性，请稍候...");
     var switchNotices = [];
     try {
-      var reply = await callLLM("请只回复“连接成功”四个字，不要附加其他内容。", "你是连通性测试助手。", {
+      var reply = await aiProvider.streamChat({
+        system: "你是连通性测试助手。",
+        messages: [{ role: "user", content: "请只回复“连接成功”四个字，不要附加其他内容。" }],
+        purpose: "connection_test",
         maxOutputTokens: 2048,
         timeoutMs: 90000,
         silentSwitchToast: true,
@@ -2162,6 +2384,11 @@
     if (!book) {
       showToast("未找到指定世界书");
       return;
+    }
+    if (typeof document !== "undefined" && apiConfig.providerMode === "grok" && !isGrokPaired()) {
+      showToast("请先在 设置 → AI 来源 里输入访问密码并点「配对/保存」", 4500);
+      openOverlay("model-overlay");
+      return null;
     }
     activeWorldbook = book;
     var saved = safeStore.get(getWorldbookAutosaveKey(book.id));
@@ -2754,7 +2981,10 @@
         "}"
       ].join("\n");
 
-      var reply = await callLLM("用户一句话设定：" + idea, sysPrompt, {
+      var reply = await aiProvider.complete({
+        system: sysPrompt,
+        messages: [{ role: "user", content: "用户一句话设定：" + idea }],
+        purpose: "worldbook_generate",
         timeoutMs: 120000,
         onModelSwitch: function (fromModel, toModel, reason, msg) {
           if (btn) btn.textContent = "⏳ " + toModel + " 生成世界书中...";
@@ -3005,8 +3235,785 @@
     return JSON.parse(JSON.stringify(payload));
   }
 
-  // 直接调用 REST API（不依赖任何外部 SDK）
-  async function callLLM(promptText, sysText, options) {
+  // ==================== Grok 订阅网关提供方 ====================
+  function grokHeaders(extra) {
+    return Object.assign({ "X-Pinggy-No-Screen": "1" }, extra || {});
+  }
+
+  function getResponseHeader(res, name) {
+    if (!res || !res.headers) return "";
+    if (typeof res.headers.get === "function") {
+      return String(res.headers.get(name) || "");
+    }
+    var target = String(name || "").toLowerCase();
+    var keys = Object.keys(res.headers);
+    for (var i = 0; i < keys.length; i++) {
+      if (keys[i].toLowerCase() === target) {
+        return String(res.headers[keys[i]] || "");
+      }
+    }
+    return "";
+  }
+
+  function isGatewayErrorJson(obj) {
+    return Boolean(obj && typeof obj === "object" && !Array.isArray(obj) && obj.error && typeof obj.error === "object");
+  }
+
+  async function parseGrokJsonResponse(res) {
+    var ct = getResponseHeader(res, "content-type").toLowerCase();
+    if (ct.indexOf("text/html") !== -1) {
+      if (res && res.body && typeof res.body.cancel === "function") {
+        try { await res.body.cancel(); } catch (e) {}
+      }
+      return { isJson: false, data: null };
+    }
+    if (res && typeof res.text === "function") {
+      var raw = "";
+      try {
+        raw = await res.text();
+      } catch (e) {
+        return { isJson: false, data: null };
+      }
+      var trimmed = String(raw || "").trim();
+      if (!trimmed || trimmed.charAt(0) === "<") {
+        return { isJson: false, data: null };
+      }
+      try {
+        var parsed = JSON.parse(trimmed);
+        if (!parsed || typeof parsed !== "object") {
+          return { isJson: false, data: null };
+        }
+        return { isJson: true, data: parsed };
+      } catch (e2) {
+        return { isJson: false, data: null };
+      }
+    }
+    if (res && typeof res.json === "function") {
+      try {
+        var data = await res.json();
+        if (!data || typeof data !== "object") {
+          return { isJson: false, data: null };
+        }
+        return { isJson: true, data: data };
+      } catch (e3) {
+        return { isJson: false, data: null };
+      }
+    }
+    return { isJson: false, data: null };
+  }
+
+  async function inspectGrokResponse(res, expectSse) {
+    if (!res) {
+      return { tunnelExpired: true, isJson: false, data: null };
+    }
+    var ct = getResponseHeader(res, "content-type").toLowerCase();
+    if (expectSse && res.ok) {
+      if (ct.indexOf("text/html") !== -1) {
+        if (res.body && typeof res.body.cancel === "function") {
+          try { await res.body.cancel(); } catch (e) {}
+        }
+        return { tunnelExpired: true, isJson: false, data: null };
+      }
+      return { tunnelExpired: false, isJson: false, data: null };
+    }
+
+    var parsed = await parseGrokJsonResponse(res);
+    if (!parsed.isJson) {
+      return { tunnelExpired: true, isJson: false, data: null };
+    }
+    if (res.status === 404 || res.status === 502 || res.status === 503 || res.status === 530) {
+      if (!isGatewayErrorJson(parsed.data)) {
+        return { tunnelExpired: true, isJson: true, data: parsed.data };
+      }
+    }
+    return { tunnelExpired: false, isJson: true, data: parsed.data };
+  }
+
+  function makeOfflineGrokError() {
+    var err = new Error("电脑离线：Grok 网关连不上（电脑可能关机、断网或正在重启，稍后再试）");
+    err.code = "GROK_OFFLINE";
+    return err;
+  }
+
+  function formatGrokError(status, errData) {
+    var errObj = (errData && errData.error && typeof errData.error === "object") ? errData.error : {};
+    var errCode = String(errObj.code || "");
+    var errMsg = String(errObj.message || (errData && errData.message) || "").trim();
+
+    if (status === 401 || errCode === "wrong_password") {
+      var authErr = new Error("访问密码错误，请在设置里重新输入");
+      authErr.code = "GROK_AUTH_ERROR";
+      return authErr;
+    }
+    if (status === 429 || errCode === "rate_limited" || errCode === "too_many_failures") {
+      return new Error(errMsg || "请求太频繁，请稍后再试");
+    }
+    if (status === 413 || errCode === "too_large") {
+      return new Error(errMsg || "请求内容过长（413），请精简记忆或输入后重试");
+    }
+    if (status === 502 || errCode === "upstream_down") {
+      return new Error("Grok 订阅接口拒绝了请求（可能是额度用尽或接口变动），可切换到 Gemini 密钥");
+    }
+    if (status === 403 || status >= 400) {
+      return new Error("Grok 订阅接口拒绝了请求（可能是额度用尽或接口变动），可切换到 Gemini 密钥");
+    }
+    return new Error(errMsg || "Grok 请求失败，请稍后重试");
+  }
+
+  async function discoverGrokEndpoint(forceRefresh) {
+    if (!forceRefresh && grokEndpointCache) {
+      return grokEndpointCache;
+    }
+    if (!forceRefresh && !grokEndpointCache) {
+      var stored = String(safeStore.get(GROK_ENDPOINT_STORAGE_KEY) || "").trim().replace(/\/+$/, "");
+      if (stored) {
+        grokEndpointCache = stored;
+        return stored;
+      }
+    }
+
+    try {
+      var res = await fetch("grok-endpoint.json?t=" + Date.now(), { cache: "no-store" });
+      if (!res || !res.ok) {
+        throw makeOfflineGrokError();
+      }
+      var data = null;
+      try { data = await res.json(); } catch (e) {}
+      var ep = data && data.endpoint ? String(data.endpoint).trim().replace(/\/+$/, "") : "";
+      if (!ep) {
+        throw makeOfflineGrokError();
+      }
+      grokEndpointCache = ep;
+      safeStore.set(GROK_ENDPOINT_STORAGE_KEY, ep);
+      return ep;
+    } catch (err) {
+      if (!forceRefresh) {
+        var fallbackEp = String(safeStore.get(GROK_ENDPOINT_STORAGE_KEY) || "").trim().replace(/\/+$/, "");
+        if (fallbackEp) {
+          grokEndpointCache = fallbackEp;
+          return fallbackEp;
+        }
+      }
+      throw makeOfflineGrokError();
+    }
+  }
+
+  async function fetchGrokWithEndpointRetry(path, initFactory, options) {
+    options = options || {};
+    var expectSse = Boolean(options.expectSse);
+    var endpoint = await discoverGrokEndpoint(Boolean(options.forceDiscover));
+    var usedEndpoint = endpoint;
+    var needRetry = false;
+
+    try {
+      var res = await fetch(endpoint + path, initFactory());
+      var inspected = await inspectGrokResponse(res, expectSse);
+      if (!inspected.tunnelExpired) {
+        return { res: res, endpoint: endpoint, data: inspected.data, isJson: inspected.isJson };
+      }
+      needRetry = true;
+    } catch (err) {
+      if (err && err.name === "AbortError") throw err;
+      if (!isNetworkFetchError(err)) throw err;
+      needRetry = true;
+    }
+
+    if (needRetry) {
+      // 网络失败或隧道返回非 JSON / 失效状态码：重新读取一次 grok-endpoint.json 并重试一次
+      var refreshedEndpoint = "";
+      try {
+        refreshedEndpoint = await discoverGrokEndpoint(true);
+      } catch (discErr) {
+        throw makeOfflineGrokError();
+      }
+      if (!refreshedEndpoint) {
+        throw makeOfflineGrokError();
+      }
+      if (refreshedEndpoint === usedEndpoint && options.skipSameEndpointRetry) {
+        throw makeOfflineGrokError();
+      }
+      try {
+        var retryRes = await fetch(refreshedEndpoint + path, initFactory());
+        var retryInspected = await inspectGrokResponse(retryRes, expectSse);
+        if (retryInspected.tunnelExpired) {
+          throw makeOfflineGrokError();
+        }
+        return { res: retryRes, endpoint: refreshedEndpoint, data: retryInspected.data, isJson: retryInspected.isJson };
+      } catch (retryErr) {
+        if (retryErr && retryErr.name === "AbortError") throw retryErr;
+        if (retryErr && retryErr.code === "GROK_OFFLINE") throw retryErr;
+        throw makeOfflineGrokError();
+      }
+    }
+    throw makeOfflineGrokError();
+  }
+
+  async function refreshGrokStatus(showFeedback) {
+    if (typeof document !== "undefined") {
+      grokHealthState.checked = false;
+      renderGrokStatusRow();
+    }
+    try {
+      var ep = await discoverGrokEndpoint(true);
+      grokHealthState.endpoint = ep;
+      var healthWrap = await fetchGrokWithEndpointRetry("/health", function () {
+        return { method: "GET", headers: grokHeaders() };
+      }, { skipSameEndpointRetry: true });
+      var healthData = healthWrap.data;
+      var online = Boolean(healthWrap.res && healthWrap.res.ok && healthWrap.isJson && healthData && healthData.ok);
+      grokHealthState = {
+        checked: true,
+        online: online,
+        pairingOpen: null,
+        endpoint: healthWrap.endpoint || ep
+      };
+      if (online) {
+        try {
+          var stRes = await fetch(grokHealthState.endpoint + "/status", {
+            method: "GET",
+            headers: grokHeaders()
+          });
+          var stParsed = await parseGrokJsonResponse(stRes);
+          if (stRes.ok && stParsed.isJson && stParsed.data && typeof stParsed.data.pairingOpen === "boolean") {
+            grokHealthState.pairingOpen = stParsed.data.pairingOpen;
+          }
+        } catch (e) {}
+        if (isGrokPaired()) {
+          await refreshGrokModels(false);
+        }
+      }
+      renderGrokStatusRow();
+      if (showFeedback) {
+        showToast(online ? "电脑在线 ✓（网关连接正常）" : "电脑离线：Grok 网关连不上");
+      }
+      return grokHealthState;
+    } catch (err) {
+      grokHealthState = {
+        checked: true,
+        online: false,
+        pairingOpen: null,
+        endpoint: grokEndpointCache || ""
+      };
+      renderGrokStatusRow();
+      if (showFeedback) {
+        showToast("电脑离线：Grok 网关连不上（电脑可能关机、断网或正在重启，稍后再试）", 3800);
+      }
+      return grokHealthState;
+    }
+  }
+
+  function setGrokPairFeedback(msg, type) {
+    if (typeof document === "undefined") return;
+    var el = document.getElementById("grok-pair-feedback");
+    if (!el) return;
+    if (!msg) {
+      el.style.display = "none";
+      el.textContent = "";
+      return;
+    }
+    el.style.display = "block";
+    el.textContent = msg;
+    el.style.color = type === "ok" ? "var(--green-text)" : (type === "err" ? "#B91C1C" : "var(--warn-text)");
+  }
+
+  async function pairAndSaveGrok() {
+    var pwdEl = typeof document !== "undefined" ? document.getElementById("grok-password") : null;
+    var pwd = pwdEl ? pwdEl.value.trim() : getGrokPassword();
+    if (!pwd) {
+      setGrokPairFeedback("请先输入访问密码", "warn");
+      showToast("请先输入访问密码");
+      return { ok: false, message: "请先输入访问密码" };
+    }
+
+    var btn = typeof document !== "undefined" ? document.getElementById("grok-pair-btn") : null;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "配对中...";
+    }
+
+    try {
+      var wrap = await fetchGrokWithEndpointRetry("/pair", function () {
+        return {
+          method: "POST",
+          headers: grokHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ password: pwd })
+        };
+      });
+      var data = wrap.data;
+
+      if (wrap.res.ok && data && data.ok && data.paired) {
+        setGrokPassword(pwd, true);
+        apiConfig.providerMode = "grok";
+        apiConfig.providerChosen = true;
+        grokHealthState.checked = true;
+        grokHealthState.online = true;
+        grokHealthState.endpoint = wrap.endpoint;
+        persistApiConfig();
+
+        var okMsg = data.first ? "配对成功！以后用这个密码就行" : "密码正确，已保存";
+        setGrokPairFeedback("✅ " + okMsg, "ok");
+        showToast(okMsg, 3500);
+        await refreshGrokModels(false);
+        syncSettingsUI();
+        return { ok: true, first: Boolean(data.first), message: okMsg };
+      }
+
+      var errObj = (data && data.error) || {};
+      var code = String(errObj.code || "");
+      var errMsg = "";
+      if (wrap.res.status === 401 || code === "wrong_password") {
+        errMsg = "密码错误";
+      } else if (wrap.res.status === 403 && code === "pairing_closed") {
+        errMsg = "配对窗口已关闭，且这个密码不对。请联系电脑端重新开启配对";
+      } else if (wrap.res.status === 400 || code === "bad_password") {
+        errMsg = "密码格式不对（长度需 4~128 位）";
+      } else if (wrap.res.status === 429 || code === "too_many_failures") {
+        errMsg = String(errObj.message || "尝试次数过多，请稍后再试");
+      } else {
+        errMsg = String(errObj.message || ("配对失败（HTTP " + wrap.res.status + "）"));
+      }
+      setGrokPairFeedback("⚠️ " + errMsg, "err");
+      showToast(errMsg, 4200);
+      return { ok: false, status: wrap.res.status, code: code, message: errMsg };
+    } catch (err) {
+      var offlineMsg = (err && err.message) ? err.message : makeOfflineGrokError().message;
+      grokHealthState.checked = true;
+      grokHealthState.online = false;
+      renderGrokStatusRow();
+      setGrokPairFeedback("⚠️ " + offlineMsg, "err");
+      showToast(offlineMsg, 4200);
+      return { ok: false, message: offlineMsg };
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "配对/保存";
+      }
+    }
+  }
+
+  function clearGrokPassword() {
+    setGrokPassword("", false);
+    if (typeof document !== "undefined") {
+      var el = document.getElementById("grok-password");
+      if (el) el.value = "";
+    }
+    setGrokPairFeedback("", "");
+    syncSettingsUI();
+    showToast("已清除本地保存的 Grok 访问密码");
+  }
+
+  async function refreshGrokModels(showFeedback) {
+    var pwd = getGrokPassword();
+    if (!pwd) {
+      grokAvailableModels = DEFAULT_GROK_MODELS.slice();
+      renderGrokModelSelect();
+      if (showFeedback) showToast("请先输入访问密码并完成配对");
+      return grokAvailableModels;
+    }
+
+    var btn = typeof document !== "undefined" ? document.getElementById("grok-refresh-models-btn") : null;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "刷新中...";
+    }
+
+    try {
+      var wrap = await fetchGrokWithEndpointRetry("/v1/models", function () {
+        return {
+          method: "GET",
+          headers: grokHeaders({ "X-Wanwu-Password": pwd })
+        };
+      });
+      var data = wrap.data;
+
+      if (!wrap.res.ok) {
+        throw formatGrokError(wrap.res.status, data);
+      }
+
+      var rawList = data && Array.isArray(data.data) ? data.data : [];
+      var parsed = [];
+      rawList.forEach(function (m) {
+        if (!m || !m.id) return;
+        parsed.push({
+          id: String(m.id).trim(),
+          name: String(m.name || m.id).trim()
+        });
+      });
+
+      grokAvailableModels = parsed.length ? parsed : DEFAULT_GROK_MODELS.slice();
+      var defaultId = data && data.default ? String(data.default).trim() : DEFAULT_GROK_MODEL;
+      var curModel = getEffectiveGrokModel();
+      var hasCur = grokAvailableModels.some(function (m) { return m.id === curModel; });
+      if (!hasCur) {
+        apiConfig.grokModel = grokAvailableModels.some(function (m) { return m.id === defaultId; })
+          ? defaultId
+          : grokAvailableModels[0].id;
+        persistApiConfig();
+      }
+      renderGrokModelSelect();
+      updateActualModelLabels();
+      if (showFeedback) {
+        showToast("✅ 已获取 " + grokAvailableModels.length + " 个 Grok 模型");
+      }
+      return grokAvailableModels;
+    } catch (err) {
+      grokAvailableModels = DEFAULT_GROK_MODELS.slice();
+      renderGrokModelSelect();
+      if (showFeedback) {
+        showToast((err && err.message) ? err.message : "获取模型失败，已使用内置模型列表", 3600);
+      }
+      return grokAvailableModels;
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "🔄 刷新模型";
+      }
+    }
+  }
+
+  function onGrokModelSelectChange() {
+    var sel = document.getElementById("grok-model-select");
+    if (!sel) return;
+    apiConfig.grokModel = sel.value || DEFAULT_GROK_MODEL;
+    persistApiConfig();
+    updateApiStatusBadge();
+    updateActualModelLabels();
+  }
+
+  function onGrokTimeoutChange() {
+    var el = document.getElementById("grok-first-byte-timeout-sec");
+    if (el && el.value.trim() !== "") {
+      apiConfig.grokFirstByteTimeoutSec = normalizeGrokFirstByteTimeoutSec(el.value);
+      persistApiConfig();
+    }
+  }
+
+  function onGrokTimeoutCommit() {
+    onGrokTimeoutChange();
+    var el = document.getElementById("grok-first-byte-timeout-sec");
+    if (el) el.value = String(getGrokFirstByteTimeoutSec());
+  }
+
+  async function testGrokConnection() {
+    captureApiInputsSilently();
+    var box = typeof document !== "undefined" ? document.getElementById("grok-test-result") : null;
+    var btn = typeof document !== "undefined" ? document.getElementById("grok-test-btn") : null;
+    if (box) {
+      box.style.display = "block";
+      box.className = "grok-test-result pending";
+      box.textContent = "⏳ 正在连接 Grok 网关并等待首字输出（Grok 先思考，可能需要 10~40 秒）...";
+    }
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "测试中...";
+    }
+
+    var startedAt = Date.now();
+    var firstDeltaMs = null;
+    try {
+      var prevMode = apiConfig.providerMode;
+      apiConfig.providerMode = "grok";
+      var reply = await aiProvider.streamChat({
+        system: "你是连通性测试助手。",
+        messages: [{ role: "user", content: "请只回复「连接成功」四个字，不要附加其他内容。" }],
+        purpose: "connection_test",
+        maxOutputTokens: 32,
+        onDelta: function () {
+          if (firstDeltaMs === null) {
+            firstDeltaMs = Date.now() - startedAt;
+          }
+        }
+      });
+      apiConfig.providerMode = prevMode;
+      var sec = ((firstDeltaMs !== null ? firstDeltaMs : (Date.now() - startedAt)) / 1000).toFixed(2);
+      var msg = "✅ 连接成功（首字耗时 " + sec + " 秒）：" + String(reply || "").trim();
+      if (box) {
+        box.className = "grok-test-result ok";
+        box.textContent = msg;
+      }
+      showToast("✅ Grok 连接成功（首字 " + sec + " 秒）", 3500);
+    } catch (err) {
+      var errMsg = (err && err.message) ? err.message : "测试连接失败";
+      if (box) {
+        box.className = "grok-test-result err";
+        box.textContent = "⚠️ " + errMsg;
+      }
+      showToast(errMsg, 4200);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "测试连接";
+      }
+    }
+  }
+
+  async function parseGrokSseStream(restRes, onDelta, onSseActivity) {
+    var replyText = "";
+    var done = false;
+
+    function handleLine(rawLine) {
+      if (done) return;
+      var line = String(rawLine || "").replace(/\r$/, "");
+      if (!line || line.indexOf("data:") !== 0) return;
+      var payloadStr = line.slice(5).trim();
+      if (!payloadStr) return;
+      if (payloadStr === "[DONE]") {
+        done = true;
+        return;
+      }
+      var parsed = null;
+      try {
+        parsed = JSON.parse(payloadStr);
+      } catch (e) {
+        return;
+      }
+      if (parsed && parsed.error) {
+        throw formatGrokError(parsed.error.code || 500, parsed);
+      }
+      var choice = parsed && parsed.choices && parsed.choices[0];
+      if (!choice) return;
+      var delta = choice.delta || choice.message || {};
+      if (typeof delta.reasoning_content === "string" && delta.reasoning_content.length > 0) {
+        if (typeof onSseActivity === "function") onSseActivity("reasoning");
+      }
+      if (typeof delta.content === "string" && delta.content.length > 0) {
+        replyText += delta.content;
+        if (typeof onSseActivity === "function") onSseActivity("content");
+        if (typeof onDelta === "function") onDelta(delta.content, replyText);
+      }
+    }
+
+    if (restRes.body && typeof restRes.body.getReader === "function") {
+      var reader = restRes.body.getReader();
+      var decoder = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8") : null;
+      var lineBuffer = "";
+      while (!done) {
+        var readRes = await reader.read();
+        if (readRes.value) {
+          lineBuffer += decoder ? decoder.decode(readRes.value, { stream: !readRes.done }) : String(readRes.value);
+          var lines = lineBuffer.split(/\r?\n/);
+          lineBuffer = lines.pop();
+          for (var i = 0; i < lines.length; i++) {
+            handleLine(lines[i]);
+            if (done) break;
+          }
+        }
+        if (readRes.done) break;
+      }
+      if (!done && decoder) {
+        lineBuffer += decoder.decode();
+      }
+      if (!done && lineBuffer.trim()) {
+        handleLine(lineBuffer);
+      }
+    } else {
+      var rawText = await restRes.text();
+      var allLines = String(rawText || "").split(/\r?\n/);
+      for (var j = 0; j < allLines.length; j++) {
+        handleLine(allLines[j]);
+        if (done) break;
+      }
+    }
+
+    var finalReply = replyText.trim();
+    if (!finalReply) {
+      throw new Error("Grok 未返回有效文本内容，请稍后重试");
+    }
+    return finalReply;
+  }
+
+  async function grokStreamChat(params) {
+    params = params || {};
+    var pwd = getGrokPassword();
+    if (!pwd) {
+      var notPairedErr = new Error("请先在 设置 → AI 来源 里输入访问密码并点「配对/保存」");
+      notPairedErr.code = "GROK_NOT_PAIRED";
+      throw notPairedErr;
+    }
+
+    var modelName = String(params.model || getEffectiveGrokModel()).trim() || DEFAULT_GROK_MODEL;
+    if (typeof params.onModelAttempt === "function") {
+      params.onModelAttempt(modelName);
+    }
+
+    var messages = [];
+    if (params.system) {
+      messages.push({ role: "system", content: String(params.system) });
+    }
+    (params.messages || []).forEach(function (m) {
+      if (m && m.role && m.content != null) {
+        messages.push({ role: m.role, content: String(m.content) });
+      }
+    });
+
+    var bodyObj = {
+      model: modelName,
+      messages: messages,
+      stream: true
+    };
+    if (params.maxOutputTokens) bodyObj.max_tokens = params.maxOutputTokens;
+    if (typeof params.temperature === "number") bodyObj.temperature = params.temperature;
+
+    var firstByteMs = params.firstByteTimeoutMs || (getGrokFirstByteTimeoutSec() * 1000);
+    var totalMs = params.timeoutMs || Math.max(180000, firstByteMs + 60000);
+    var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var firstByteTimedOut = false;
+    var totalTimedOut = false;
+    var receivedContent = false;
+    var firstByteTimer = null;
+    var totalTimer = null;
+    var externalSignal = params.signal;
+    var onExternalAbort = null;
+
+    function resetOrStartFirstByteTimer() {
+      if (!controller || receivedContent) return;
+      if (firstByteTimer) clearTimeout(firstByteTimer);
+      firstByteTimer = setTimeout(function () {
+        if (!receivedContent) {
+          firstByteTimedOut = true;
+          controller.abort();
+        }
+      }, firstByteMs);
+    }
+
+    if (controller) {
+      if (externalSignal) {
+        if (externalSignal.aborted) {
+          controller.abort();
+        } else {
+          onExternalAbort = function () { controller.abort(); };
+          externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+        }
+      }
+      totalTimer = setTimeout(function () {
+        totalTimedOut = true;
+        controller.abort();
+      }, totalMs);
+      resetOrStartFirstByteTimer();
+    }
+
+    try {
+      var wrap = await fetchGrokWithEndpointRetry("/v1/chat/completions", function () {
+        return {
+          method: "POST",
+          headers: grokHeaders({
+            "Content-Type": "application/json",
+            "X-Wanwu-Password": pwd
+          }),
+          body: JSON.stringify(bodyObj),
+          signal: controller ? controller.signal : undefined
+        };
+      }, { expectSse: true });
+
+      if (!wrap.res.ok) {
+        throw formatGrokError(wrap.res.status, wrap.data);
+      }
+
+      var text = await parseGrokSseStream(
+        wrap.res,
+        params.onDelta,
+        function (kind) {
+          if (kind === "content") {
+            receivedContent = true;
+            if (firstByteTimer) {
+              clearTimeout(firstByteTimer);
+              firstByteTimer = null;
+            }
+          } else if (kind === "reasoning" && !receivedContent) {
+            // Grok 仍在思考中，刷新首字节等待窗口
+            resetOrStartFirstByteTimer();
+          }
+        }
+      );
+
+      grokHealthState.checked = true;
+      grokHealthState.online = true;
+      grokHealthState.endpoint = wrap.endpoint;
+      return text;
+    } catch (err) {
+      if (firstByteTimedOut || totalTimedOut || (err && err.name === "AbortError")) {
+        var toErr = new Error("Grok 太久没回应");
+        toErr.code = "GROK_TIMEOUT";
+        throw toErr;
+      }
+      if (err && err.code === "GROK_OFFLINE") {
+        grokHealthState.checked = true;
+        grokHealthState.online = false;
+        throw err;
+      }
+      if (isNetworkFetchError(err)) {
+        grokHealthState.checked = true;
+        grokHealthState.online = false;
+        throw makeOfflineGrokError();
+      }
+      throw err;
+    } finally {
+      if (firstByteTimer) clearTimeout(firstByteTimer);
+      if (totalTimer) clearTimeout(totalTimer);
+      if (externalSignal && onExternalAbort) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
+    }
+  }
+
+  // ==================== 统一 AI 提供方抽象 ====================
+  var aiProvider = {
+    streamChat: async function (params) {
+      params = params || {};
+      var mode = apiConfig.providerMode || "grok";
+      var systemText = params.system != null ? String(params.system) : "";
+      var messages = Array.isArray(params.messages) ? params.messages : [];
+      var promptText = params.prompt != null
+        ? String(params.prompt)
+        : messages.map(function (m) { return m && m.content != null ? String(m.content) : ""; }).join("\n\n");
+
+      if (mode === "grok") {
+        return await grokStreamChat({
+          system: systemText,
+          messages: messages.length ? messages : [{ role: "user", content: promptText }],
+          model: params.model,
+          maxOutputTokens: params.maxOutputTokens,
+          timeoutMs: params.timeoutMs,
+          firstByteTimeoutMs: params.firstByteTimeoutMs,
+          signal: params.signal,
+          purpose: params.purpose,
+          onDelta: params.onDelta,
+          onModelAttempt: params.onModelAttempt
+        });
+      }
+
+      return await callLegacyGeminiOrOpenAI(promptText, systemText, {
+        maxOutputTokens: params.maxOutputTokens,
+        timeoutMs: params.timeoutMs,
+        firstByteTimeoutMs: params.firstByteTimeoutMs,
+        model: params.model,
+        disableFallback: params.disableFallback,
+        ignoreSessionModel: params.ignoreSessionModel,
+        skipSessionModelUpdate: params.skipSessionModelUpdate,
+        silentSwitchToast: params.silentSwitchToast,
+        onModelAttempt: params.onModelAttempt,
+        onModelSwitch: params.onModelSwitch,
+        onFallback: params.onFallback,
+        onChunk: function (fullText, modelName) {
+          if (typeof params.onChunk === "function") {
+            params.onChunk(fullText, modelName);
+          }
+          if (typeof params.onDelta === "function") {
+            params.onDelta(null, fullText, modelName);
+          }
+        }
+      });
+    },
+    complete: async function (params) {
+      var nextParams = Object.assign({}, params || {});
+      delete nextParams.onDelta;
+      delete nextParams.onChunk;
+      return await aiProvider.streamChat(nextParams);
+    }
+  };
+
+  // 直接调用 REST API（Gemini / OpenAI 兼容接口路径）
+  async function callLegacyGeminiOrOpenAI(promptText, sysText, options) {
     options = options || {};
     var timeoutMs = options.timeoutMs || 180000;
     var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -3278,6 +4285,35 @@
     }
   }
 
+  // 兼容旧签名调用封装：统一走 aiProvider 抽象
+  async function callLLM(promptText, sysText, options) {
+    options = options || {};
+    return await aiProvider.streamChat({
+      system: sysText,
+      messages: [{ role: "user", content: promptText }],
+      prompt: promptText,
+      maxOutputTokens: options.maxOutputTokens,
+      timeoutMs: options.timeoutMs,
+      firstByteTimeoutMs: options.firstByteTimeoutMs,
+      model: options.model,
+      disableFallback: options.disableFallback,
+      ignoreSessionModel: options.ignoreSessionModel,
+      skipSessionModelUpdate: options.skipSessionModelUpdate,
+      silentSwitchToast: options.silentSwitchToast,
+      onModelAttempt: options.onModelAttempt,
+      onModelSwitch: options.onModelSwitch,
+      onFallback: options.onFallback,
+      onChunk: options.onChunk,
+      onDelta: typeof options.onChunk === "function"
+        ? function (_delta, fullText, modelName) {
+            if (_delta !== null) {
+              options.onChunk(fullText, modelName);
+            }
+          }
+        : undefined
+    });
+  }
+
   function buildSystemInstruction(wbOverride, stateOverride) {
     var book = wbOverride || activeWorldbook || createBuiltinWorldbook();
     var st = stateOverride || gameState;
@@ -3338,6 +4374,11 @@
 
   async function handleSend(overridePrompt) {
     if (isSending) return;
+    if (apiConfig.providerMode === "grok" && !isGrokPaired()) {
+      showToast("请先在 设置 → AI 来源 里输入访问密码并点「配对/保存」", 4500);
+      openOverlay("model-overlay");
+      return;
+    }
     var input = document.getElementById("action-input");
     var userText = overridePrompt || input.value.trim();
     if (!userText) return;
@@ -3355,9 +4396,11 @@
     sendBtn.disabled = true;
     sendBtn.textContent = "推演中...";
 
-    var currentAttemptModel = apiConfig.providerMode === "openai"
-      ? (apiConfig.customModel || "gpt-4o")
-      : (sessionActualModel || getEffectiveGeminiModel());
+    var currentAttemptModel = apiConfig.providerMode === "grok"
+      ? getEffectiveGrokModel()
+      : (apiConfig.providerMode === "openai"
+        ? (apiConfig.customModel || "gpt-4o")
+        : (sessionActualModel || getEffectiveGeminiModel()));
 
     var loadingCard = document.createElement("article");
     loadingCard.className = "story-card";
@@ -3379,7 +4422,13 @@
     var thinkingNotice = document.createElement("div");
     thinkingNotice.style.color = "var(--text-sub)";
     thinkingNotice.style.fontSize = "13.5px";
-    thinkingNotice.textContent = "⏳ 正在尝试模型：" + currentAttemptModel + " · 正在思考…（已等待 0 秒）";
+    function formatWaitText(sec) {
+      if (apiConfig.providerMode === "grok") {
+        return "⏳ Grok 正在思考…（模型：" + currentAttemptModel + " · 已等待 " + sec + " 秒）";
+      }
+      return "⏳ 正在尝试模型：" + currentAttemptModel + " · 正在思考…（已等待 " + sec + " 秒）";
+    }
+    thinkingNotice.textContent = formatWaitText(0);
     loadingBody.appendChild(thinkingNotice);
     loadingCard.appendChild(loadingBody);
 
@@ -3392,7 +4441,7 @@
     var waitTimer = setInterval(function () {
       if (hasStreamText) return;
       waitSeconds += 1;
-      thinkingNotice.textContent = "⏳ 正在尝试模型：" + currentAttemptModel + " · 正在思考…（已等待 " + waitSeconds + " 秒）";
+      thinkingNotice.textContent = formatWaitText(waitSeconds);
     }, 1000);
 
     try {
@@ -3400,13 +4449,16 @@
         return (h.role === "user" ? "主角行动：" : "剧情发展：") + h.text;
       }).join("\n\n");
       var prompt = recentContext + "\n\n请紧接以上剧情，推演主角最新行动的结果。";
-      var rawReply = await callLLM(prompt, buildSystemInstruction(), {
+      var rawReply = await aiProvider.streamChat({
+        system: buildSystemInstruction(),
+        messages: [{ role: "user", content: prompt }],
+        purpose: "story_turn",
         timeoutMs: 180000,
         onModelAttempt: function (mName) {
           currentAttemptModel = mName;
           loadingMetaLeft.textContent = "第 " + (gameState.turn + 1) + " 段 · 推演中（" + currentAttemptModel + "）";
           if (!hasStreamText) {
-            thinkingNotice.textContent = "⏳ 正在尝试模型：" + currentAttemptModel + " · 正在思考…（已等待 " + waitSeconds + " 秒）";
+            thinkingNotice.textContent = formatWaitText(waitSeconds);
           }
         },
         onModelSwitch: function (fromModel, toModel, reason, msg) {
@@ -3417,12 +4469,12 @@
           logLine.textContent = "⚠️ " + msg;
           switchLogContainer.appendChild(logLine);
           if (!hasStreamText) {
-            thinkingNotice.textContent = "⏳ 正在尝试模型：" + toModel + " · 正在思考…（已等待 " + waitSeconds + " 秒）";
+            thinkingNotice.textContent = formatWaitText(waitSeconds);
           }
           stream.scrollTop = stream.scrollHeight;
         },
-        onChunk: function (partialText) {
-          var visibleText = partialText.replace(/\[STATE\b[\s\S]*$/i, "").replace(/```(?:json)?\s*\{[\s\S]*$/i, "").trim();
+        onDelta: function (_delta, fullText) {
+          var visibleText = String(fullText || "").replace(/\[STATE\b[\s\S]*$/i, "").replace(/```(?:json)?\s*\{[\s\S]*$/i, "").trim();
           if (!visibleText) return;
           if (!hasStreamText) {
             hasStreamText = true;
@@ -3455,7 +4507,8 @@
       }
       loadingCard.remove();
       var errMsg = (err && err.message) ? err.message : "请检查网络连接后重试";
-      appendErrorCard(gameState.turn, errMsg, err && err.code === "NO_API_KEY");
+      var needSettings = Boolean(err && (err.code === "NO_API_KEY" || err.code === "GROK_NOT_PAIRED" || err.code === "GROK_AUTH_ERROR"));
+      appendErrorCard(gameState.turn, errMsg, needSettings);
     } finally {
       if (waitTimer) {
         clearInterval(waitTimer);
@@ -3968,7 +5021,7 @@
       var setBtn = document.createElement("button");
       setBtn.type = "button";
       setBtn.className = "inline-settings-btn";
-      setBtn.textContent = "⚙️ 前往填写密钥";
+      setBtn.textContent = apiConfig.providerMode === "grok" ? "⚙️ 前往 Grok 设置" : "⚙️ 前往填写密钥";
       setBtn.onclick = function () {
         openOverlay("model-overlay");
       };
@@ -3979,6 +5032,22 @@
       tip.style.color = "var(--text-sub)";
       tip.textContent = "检查设置或网络后可重试";
       row.appendChild(tip);
+    }
+
+    if (apiConfig.providerMode === "grok" && (apiConfig.geminiKey || "").trim()) {
+      var switchGeminiBtn = document.createElement("button");
+      switchGeminiBtn.type = "button";
+      switchGeminiBtn.className = "switch-gemini-btn";
+      switchGeminiBtn.textContent = "🔄 改用 Gemini";
+      switchGeminiBtn.onclick = function () {
+        apiConfig.providerMode = "gemini";
+        apiConfig.providerChosen = true;
+        persistApiConfig();
+        syncSettingsUI();
+        showToast("已切换为 Gemini 密钥，正在重试本回合...");
+        rewriteLastSegment();
+      };
+      row.appendChild(switchGeminiBtn);
     }
 
     var retryBtn = document.createElement("button");
@@ -4081,10 +5150,11 @@
       var digest = gameState.history.slice(-10).map(function (h) {
         return (h.role === "user" ? "行动：" : "结果：") + h.text;
       }).join("\n");
-      var summary = await callLLM(
-        "请将以下近期剧情提炼为1条不超过60字的客观长期记忆摘要（保留关键合成造物、人物与地点）：\n" + digest,
-        "你是互动小说的长期记忆整理助手，只输出提炼后的单句事实，不要加前缀。"
-      );
+      var summary = await aiProvider.complete({
+        system: "你是互动小说的长期记忆整理助手，只输出提炼后的单句事实，不要加前缀。",
+        messages: [{ role: "user", content: "请将以下近期剧情提炼为1条不超过60字的客观长期记忆摘要（保留关键合成造物、人物与地点）：\n" + digest }],
+        purpose: "memory_enhance"
+      });
       if (summary && summary.trim()) {
         gameState.memories.unshift({
           id: "m_enh_" + Date.now(),
@@ -4228,7 +5298,16 @@
     window.exportSaveCode = exportSaveCode;
     window.importSaveCode = importSaveCode;
     window.resetCurrentGame = resetCurrentGame;
+    window.selectAiSource = selectAiSource;
     window.switchProviderMode = switchProviderMode;
+    window.refreshGrokStatus = refreshGrokStatus;
+    window.pairAndSaveGrok = pairAndSaveGrok;
+    window.clearGrokPassword = clearGrokPassword;
+    window.refreshGrokModels = refreshGrokModels;
+    window.onGrokModelSelectChange = onGrokModelSelectChange;
+    window.onGrokTimeoutChange = onGrokTimeoutChange;
+    window.onGrokTimeoutCommit = onGrokTimeoutCommit;
+    window.testGrokConnection = testGrokConnection;
     window.toggleKeyVisibility = toggleKeyVisibility;
     window.onGeminiModelSelectChange = onGeminiModelSelectChange;
     window.onGeminiCustomModelInput = onGeminiCustomModelInput;
@@ -4290,6 +5369,9 @@
 
         // 异步检查版本更新，不阻塞首屏渲染
         checkForUpdates(false);
+        if (apiConfig.providerMode === "grok") {
+          refreshGrokStatus(false);
+        }
       } catch (initErr) {
         var banner = document.getElementById("error-banner");
         var text = document.getElementById("error-text");
@@ -4350,14 +5432,30 @@
       DEFAULT_GEMINI_MODEL: DEFAULT_GEMINI_MODEL,
       DEFAULT_FALLBACK_CHAIN: DEFAULT_FALLBACK_CHAIN,
       DEFAULT_FIRST_BYTE_TIMEOUT_SEC: DEFAULT_FIRST_BYTE_TIMEOUT_SEC,
+      DEFAULT_GROK_MODEL: DEFAULT_GROK_MODEL,
+      DEFAULT_GROK_FIRST_BYTE_TIMEOUT_SEC: DEFAULT_GROK_FIRST_BYTE_TIMEOUT_SEC,
+      MIN_GROK_FIRST_BYTE_TIMEOUT_SEC: MIN_GROK_FIRST_BYTE_TIMEOUT_SEC,
+      GROK_PASSWORD_STORAGE_KEY: GROK_PASSWORD_STORAGE_KEY,
+      GROK_ENDPOINT_STORAGE_KEY: GROK_ENDPOINT_STORAGE_KEY,
       loadApiConfig: loadApiConfig,
       getApiConfig: function () { return apiConfig; },
       setApiConfig: function (nextCfg) {
-        apiConfig = Object.assign({}, createDefaultApiConfig(), nextCfg || {});
+        nextCfg = nextCfg || {};
+        apiConfig = Object.assign({}, createDefaultApiConfig(), nextCfg);
+        if (!nextCfg.providerMode) {
+          if (nextCfg.geminiKey) {
+            apiConfig.providerMode = "gemini";
+          } else if (nextCfg.customUrl) {
+            apiConfig.providerMode = "openai";
+          } else {
+            apiConfig.providerMode = "grok";
+          }
+        }
         apiConfig.firstByteTimeoutSec = normalizeFirstByteTimeoutSec(apiConfig.firstByteTimeoutSec);
         apiConfig.fallbackChain = Array.isArray(apiConfig.fallbackChain)
           ? parseFallbackChain(apiConfig.fallbackChain)
           : parseFallbackChain(DEFAULT_FALLBACK_CHAIN);
+        apiConfig.grokFirstByteTimeoutSec = normalizeGrokFirstByteTimeoutSec(apiConfig.grokFirstByteTimeoutSec);
         return apiConfig;
       },
       getSessionActualModel: function () { return sessionActualModel; },
@@ -4365,9 +5463,26 @@
       parseFallbackChain: parseFallbackChain,
       buildGeminiAttemptChain: buildGeminiAttemptChain,
       formatGeminiError: formatGeminiError,
+      aiProvider: aiProvider,
       callLLM: callLLM,
       benchmarkSingleGeminiModel: benchmarkSingleGeminiModel,
-      collectBenchmarkCandidateModels: collectBenchmarkCandidateModels
+      collectBenchmarkCandidateModels: collectBenchmarkCandidateModels,
+      getGrokPassword: getGrokPassword,
+      setGrokPassword: setGrokPassword,
+      isGrokPaired: isGrokPaired,
+      discoverGrokEndpoint: discoverGrokEndpoint,
+      clearGrokEndpointCache: function () {
+        grokEndpointCache = "";
+        safeStore.remove(GROK_ENDPOINT_STORAGE_KEY);
+      },
+      pairAndSaveGrok: pairAndSaveGrok,
+      refreshGrokStatus: refreshGrokStatus,
+      grokHeaders: grokHeaders,
+      refreshGrokModels: refreshGrokModels,
+      getGrokModels: function () { return grokAvailableModels; },
+      parseGrokSseStream: parseGrokSseStream,
+      formatGrokError: formatGrokError,
+      grokStreamChat: grokStreamChat
     };
   }
 })();
