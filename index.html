@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0E1116">
   <title>万物合成 · 世界书库</title>
-  <link rel="stylesheet" href="style.css?v=1.8.1">
+  <link rel="stylesheet" href="style.css?v=1.9.0">
 </head>
 
 <body>
@@ -66,7 +66,7 @@
       <div id="worldbook-list" class="wb-grid"></div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.8.1</span>
+        <span id="lobby-version-label">当前版本 v1.9.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </div>
@@ -148,7 +148,7 @@
         <button class="close-btn" type="button" onclick="closeOverlay('drawer-overlay')">关闭</button>
       </div>
 
-      <div id="drawer-backpack-label" class="section-label">🎒 随身背包（勾选2项以上可合成）</div>
+      <div id="drawer-backpack-label" class="section-label">🎒 随身背包（勾选材料，合计2件以上可合成；同一种物品有多个也可合成）</div>
       <div id="backpack-list"></div>
       <button id="synth-selected-btn" type="button" class="primary-btn" style="display:none;margin-bottom:10px;"
         onclick="synthesizeSelectedItems()">⚡ 立即合成选中物品</button>
@@ -190,7 +190,7 @@
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.8.1</span>
+        <span id="drawer-version-label">当前版本 v1.9.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </aside>
@@ -834,7 +834,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.8.1"></script>
+  <script src="app.js?v=1.9.0"></script>
 </body>
 
 </html>

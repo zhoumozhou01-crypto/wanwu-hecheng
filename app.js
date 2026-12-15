@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.8.1";
+  var APP_VERSION = "1.9.0";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var HEADER_COLLAPSED_STORAGE_KEY = "synth_earth_header_collapsed";
   var FULLSCREEN_PREF_STORAGE_KEY = "synth_earth_fullscreen_pref";
@@ -4379,7 +4379,7 @@
     document.getElementById("drawer-location").textContent = gameState.location;
     var bpLabel = document.getElementById("drawer-backpack-label");
     if (bpLabel) {
-      bpLabel.textContent = synthOn ? "🎒 随身背包（勾选2项以上可合成）" : "🎒 随身物品栏";
+      bpLabel.textContent = synthOn ? "🎒 随身背包（勾选材料，合计2件以上可合成；同一种物品有多个也可合成）" : "🎒 随身物品栏";
     }
     var bp = document.getElementById("backpack-list");
     bp.innerHTML = "";
@@ -4392,19 +4392,98 @@
       bp.appendChild(emptyDiv);
     }
     gameState.backpack.forEach(function (item) {
+      var stock = Math.max(1, Math.floor(Number(item.count) || 1));
       var label = document.createElement("label");
       label.className = "inv-item" + (synthOn ? "" : " inv-item-plain");
+
+      var mainPart = document.createElement("span");
+      mainPart.className = "inv-item-main";
+      var cb = null;
       if (synthOn) {
-        var cb = document.createElement("input");
+        cb = document.createElement("input");
         cb.type = "checkbox";
         cb.className = "inv-check";
         cb.value = item.name;
-        cb.onchange = updateSynthSelectedBtn;
-        label.appendChild(cb);
+        cb.setAttribute("data-max-count", String(stock));
+        cb.setAttribute("data-use-count", String(stock));
+        mainPart.appendChild(cb);
       }
       var span = document.createElement("span");
-      span.textContent = item.name + " x" + item.count;
-      label.appendChild(span);
+      span.className = "inv-item-label";
+      span.textContent = item.name + " x" + stock;
+      mainPart.appendChild(span);
+      label.appendChild(mainPart);
+
+      if (synthOn && stock >= 2) {
+        var qtyPicker = document.createElement("div");
+        qtyPicker.className = "inv-qty-picker";
+        qtyPicker.style.display = "none";
+        qtyPicker.onclick = function (ev) {
+          if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+          if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+        };
+
+        var minusBtn = document.createElement("button");
+        minusBtn.type = "button";
+        minusBtn.className = "inv-qty-btn inv-qty-minus";
+        minusBtn.setAttribute("aria-label", "减少" + item.name + "使用数量");
+        minusBtn.textContent = "−";
+
+        var qtyVal = document.createElement("span");
+        qtyVal.className = "inv-qty-val";
+        qtyVal.textContent = String(stock);
+
+        var plusBtn = document.createElement("button");
+        plusBtn.type = "button";
+        plusBtn.className = "inv-qty-btn inv-qty-plus";
+        plusBtn.setAttribute("aria-label", "增加" + item.name + "使用数量");
+        plusBtn.textContent = "+";
+
+        function syncPickerState(nextCount) {
+          var clamped = Math.max(1, Math.min(stock, Math.floor(Number(nextCount) || stock)));
+          cb.setAttribute("data-use-count", String(clamped));
+          qtyVal.textContent = String(clamped);
+          minusBtn.disabled = clamped <= 1;
+          plusBtn.disabled = clamped >= stock;
+        }
+
+        minusBtn.onclick = function (ev) {
+          if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+          if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+          var cur = parseInt(cb.getAttribute("data-use-count"), 10) || stock;
+          syncPickerState(cur - 1);
+          updateSynthSelectedBtn();
+        };
+
+        plusBtn.onclick = function (ev) {
+          if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+          if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+          var cur = parseInt(cb.getAttribute("data-use-count"), 10) || stock;
+          syncPickerState(cur + 1);
+          updateSynthSelectedBtn();
+        };
+
+        qtyPicker.appendChild(minusBtn);
+        qtyPicker.appendChild(qtyVal);
+        qtyPicker.appendChild(plusBtn);
+        label.appendChild(qtyPicker);
+
+        cb.onchange = function () {
+          if (cb.checked) {
+            var cur = parseInt(cb.getAttribute("data-use-count"), 10);
+            syncPickerState(!isNaN(cur) && cur >= 1 ? cur : stock);
+            qtyPicker.style.display = "inline-flex";
+          } else {
+            // 取消勾选后恢复默认使用全部库存并隐藏选择器
+            syncPickerState(stock);
+            qtyPicker.style.display = "none";
+          }
+          updateSynthSelectedBtn();
+        };
+      } else if (synthOn && cb) {
+        cb.onchange = updateSynthSelectedBtn;
+      }
+
       bp.appendChild(label);
     });
     updateSynthSelectedBtn();
@@ -4422,6 +4501,35 @@
     if (verLabel) verLabel.textContent = "当前版本 v" + APP_VERSION;
   }
 
+  function getSelectedSynthMaterials() {
+    if (typeof document === "undefined") return { items: [], totalCount: 0 };
+    var checks = Array.from(document.querySelectorAll(".inv-check:checked"));
+    var items = [];
+    var totalCount = 0;
+    checks.forEach(function (c) {
+      var name = String(c.value || "").trim();
+      if (!name) return;
+      var maxCount = Math.max(1, parseInt(c.getAttribute("data-max-count"), 10) || 1);
+      var rawUse = parseInt(c.getAttribute("data-use-count"), 10);
+      var useCount = (!isNaN(rawUse) && rawUse >= 1) ? Math.min(maxCount, rawUse) : maxCount;
+      items.push({ name: name, count: useCount });
+      totalCount += useCount;
+    });
+    return { items: items, totalCount: totalCount };
+  }
+
+  function buildSynthPromptFromSelection(materials) {
+    var list = (Array.isArray(materials) ? materials : []).filter(function (m) {
+      return m && m.name && (Number(m.count) || 0) > 0;
+    });
+    if (list.length === 0) return "";
+    var formatted = list.map(function (m) {
+      var qty = Math.max(1, Math.floor(Number(m.count) || 1));
+      return m.name + " x" + qty;
+    });
+    return "【发动终极万物合成】将背包中的 [" + formatted.join(" + ") + "] 进行跨界融合！本次消耗材料：" + formatted.join("、") + "。";
+  }
+
   function updateSynthSelectedBtn() {
     var btn = document.getElementById("synth-selected-btn");
     if (!btn) return;
@@ -4429,17 +4537,25 @@
       btn.style.display = "none";
       return;
     }
-    var checks = document.querySelectorAll(".inv-check:checked");
-    btn.style.display = checks.length >= 2 ? "block" : "none";
+    var selected = getSelectedSynthMaterials();
+    if (selected.totalCount >= 2) {
+      btn.style.display = "block";
+      btn.disabled = false;
+      btn.textContent = "⚡ 立即合成选中物品（共 " + selected.totalCount + " 件）";
+    } else {
+      btn.style.display = "none";
+      btn.textContent = "⚡ 立即合成选中物品";
+    }
   }
 
   function synthesizeSelectedItems() {
-    var checks = Array.from(document.querySelectorAll(".inv-check:checked")).map(function (c) {
-      return c.value;
-    });
-    if (checks.length < 2) return;
+    var selected = getSelectedSynthMaterials();
+    if (selected.totalCount < 2) return;
+    var promptText = buildSynthPromptFromSelection(selected.items);
+    if (!promptText) return;
+    setPendingSynthMaterials(selected.items, promptText);
     closeOverlay("drawer-overlay");
-    fillAndSend("【发动终极万物合成】将背包中的 [" + checks.join(" + ") + "] 进行跨界融合！");
+    fillAndSend(promptText, { synthMaterials: selected.items });
   }
 
   function addManualItem() {
@@ -8031,7 +8147,7 @@
     parts.push('[STATE: {"success": true, "statDeltas": {"' + firstNumKey + '": 0}, "statSets": {}, "location": "", "timeAdvance": "2小时", "time": "", "consumed": [], "gained": [], "memory": "一句话事实或无", "npcUpdates": [{"name": "角色名", "affectionDelta": 5, "relation": "朋友", "role": "身份", "notes": "近况备注"}], "quests": [{"title": "任务名", "type": "支线", "status": "进行中", "progress": "当前进度"}], "locations": [{"name": "新地点", "desc": "地点简述", "connections": ["出发地点"]}], "suggestions": ["以我为主语的下一步行动1", "行动2", "行动3"], "scene": {"time": "第1天 傍晚", "place": "地点", "present": ["在场人物"], "playerDoing": "主角正在做的事", "pending": ["未了结线索"], "lastPlayerAction": "玩家行动"}}]');
     parts.push(
       (synthEnabled
-        ? "状态指令要求：statDeltas 填数值变化，statSets 填文本新值；消耗/获得物品填 consumed/gained，未合成或失败则 consumed=[]。"
+        ? "状态指令要求：statDeltas 填数值变化，statSets 填文本新值；消耗/获得物品填 consumed/gained；当合成材料使用多个或指令指定「名称 x数量」时，consumed 中必须按准确数量写出（如 [\"旧智能手机 x2\"]），未合成或失败则 consumed=[]。"
         : "状态指令要求：statDeltas 填数值变化，statSets 填文本新值；获得/消耗随身物品填 gained/consumed，无则填 []。") +
       "可选字段说明：timeAdvance（经过时间如\"2小时\"/\"半天\"/\"1天\"）或 time（新时间文字）；npcUpdates（仅写本回合有变化或新登场的 NPC：name、affectionDelta/affection、relation、role、notes）；quests（新增或推进的任务：title、type 主线/支线、status 进行中/已完成/失败、progress）；locations（新发现地点及相连地点）；suggestions（3-4条以玩家第一人称「我」或祈使口吻写的下一步建议行动）；scene（当前场景快照；OOC 场外指令回合不修改 scene.lastPlayerAction）。" + summaryHint
     );
@@ -8039,14 +8155,15 @@
     return parts.filter(Boolean).join("\n");
   }
 
-  function fillAndSend(text) {
+  function fillAndSend(text, opts) {
+    opts = opts || {};
     var input = document.getElementById("action-input");
     if (input && input.value.trim()) {
-      handleSend(text, { preserveDraftInput: true });
+      handleSend(text, Object.assign({ preserveDraftInput: true }, opts));
       return;
     }
     if (input) input.value = text;
-    handleSend();
+    handleSend(undefined, opts);
   }
 
   async function handleSend(overridePrompt, overrideOpts) {
@@ -8189,7 +8306,10 @@
         waitTimer = null;
       }
       loadingCard.remove();
-      var applied = applyStoryTurnResult(turnResult, bubbleDisplayText, { isOoc: oocCheck.isOoc });
+      var applied = applyStoryTurnResult(turnResult, bubbleDisplayText, {
+        isOoc: oocCheck.isOoc,
+        synthMaterials: overrideOpts.synthMaterials
+      });
       appendStoryCard(applied.turn, applied.displayText, true, { refused: applied.refused });
       syncUI();
       persistAutoSave();
@@ -8203,6 +8323,7 @@
       var needSettings = Boolean(err && (err.code === "NO_API_KEY" || err.code === "GROK_NOT_PAIRED" || err.code === "GROK_AUTH_ERROR"));
       appendErrorCard(gameState.turn, errMsg, needSettings);
     } finally {
+      clearPendingSynthMaterials();
       if (waitTimer) {
         clearInterval(waitTimer);
         waitTimer = null;
@@ -8591,7 +8712,7 @@
             qty = cnNumMap[prefixMatch[2]] || 1;
           }
         } else {
-          var suffixMatch = after.match(/^(?:[x×*](\d+)|(\d+)[个部块把张根条枚只瓶盒份件])/);
+          var suffixMatch = after.match(/^\s*(?:[x×*]\s*(\d+)|(\d+)\s*[个部块把张根条枚只瓶盒份件])/);
           if (suffixMatch) {
             qty = Math.max(1, parseInt(suffixMatch[1] || suffixMatch[2], 10));
           }
@@ -8660,8 +8781,50 @@
     gameState.stats[key] = next;
   }
 
+  function reconcileConsumedWithPendingMaterials(parsedConsumed, pendingMaterials, backpack) {
+    var pending = (Array.isArray(pendingMaterials) ? pendingMaterials : [])
+      .map(function (m) {
+        return {
+          name: String(m && m.name || "").trim(),
+          count: Math.max(1, Math.floor(Number(m && m.count) || 1))
+        };
+      })
+      .filter(function (m) { return Boolean(m.name); });
+    if (pending.length === 0) {
+      return Array.isArray(parsedConsumed) ? parsedConsumed.slice() : [];
+    }
+
+    var reconciled = pending.slice();
+    (Array.isArray(parsedConsumed) ? parsedConsumed : []).forEach(function (entry) {
+      if (!entry || !entry.name) return;
+      var matchedPending = pending.some(function (pm) {
+        if (normalizeItemKey(pm.name) === normalizeItemKey(entry.name)) return true;
+        if (Array.isArray(backpack)) {
+          var pIdx = findBackpackMatchIndex(backpack, pm.name, false);
+          var eIdx = findBackpackMatchIndex(backpack, entry.name, false);
+          if (pIdx !== -1 && pIdx === eIdx) return true;
+        }
+        return false;
+      });
+      if (!matchedPending) {
+        reconciled.push(entry);
+      }
+    });
+    return reconciled;
+  }
+
   function parseAndApplyState(rawText, userText, applyOpts) {
     applyOpts = applyOpts || {};
+    var activePendingMaterials = null;
+    if (Array.isArray(applyOpts.synthMaterials) && applyOpts.synthMaterials.length > 0) {
+      activePendingMaterials = applyOpts.synthMaterials.slice();
+    } else if (pendingSynthMaterials && Array.isArray(pendingSynthMaterials.materials) && pendingSynthMaterials.materials.length > 0) {
+      if (!pendingSynthMaterials.prompt || !userText || pendingSynthMaterials.prompt === String(userText).trim()) {
+        activePendingMaterials = pendingSynthMaterials.materials.slice();
+      }
+    }
+    clearPendingSynthMaterials();
+
     var oocCheck = parseOocInput(userText, applyOpts.isOoc);
     var isOoc = oocCheck.isOoc;
     if (!isOoc && applyOpts.isOoc === undefined && gameState && Array.isArray(gameState.history) && gameState.history.length > 0) {
@@ -8718,9 +8881,13 @@
 
       var consumedList = parsedState.consumed.slice();
       if (synthEnabled && !isOoc) {
-        var synthesisSucceeded = synthInfo.hasTag || parsedState.success === true || (isSynthesisCommand(userText) && gainedList.length > 0);
-        if (consumedList.length === 0 && synthesisSucceeded && userText) {
-          consumedList = extractMaterialsFromUserText(userText, gameState.backpack);
+        if (activePendingMaterials && activePendingMaterials.length > 0) {
+          consumedList = reconcileConsumedWithPendingMaterials(consumedList, activePendingMaterials, gameState.backpack);
+        } else {
+          var synthesisSucceeded = synthInfo.hasTag || parsedState.success === true || (isSynthesisCommand(userText) && gainedList.length > 0);
+          if (consumedList.length === 0 && synthesisSucceeded && userText) {
+            consumedList = extractMaterialsFromUserText(userText, gameState.backpack);
+          }
         }
       }
 
@@ -9229,6 +9396,32 @@
 
   var activeNpcChatName = "";
   var isNpcChatSending = false;
+  var pendingSynthMaterials = null;
+
+  function clearPendingSynthMaterials() {
+    pendingSynthMaterials = null;
+  }
+
+  function setPendingSynthMaterials(materials, promptText) {
+    if (!Array.isArray(materials) || materials.length === 0) {
+      pendingSynthMaterials = null;
+      return null;
+    }
+    pendingSynthMaterials = {
+      prompt: String(promptText || "").trim(),
+      materials: materials.map(function (m) {
+        return {
+          name: String(m.name || "").trim(),
+          count: Math.max(1, Math.floor(Number(m.count) || 1))
+        };
+      }).filter(function (m) { return Boolean(m.name); })
+    };
+    return pendingSynthMaterials;
+  }
+
+  function getPendingSynthMaterials() {
+    return pendingSynthMaterials;
+  }
 
   async function sendNpcPrivateChat(npcName, messageText, opts) {
     opts = opts || {};
@@ -10047,6 +10240,7 @@
         unbindGestureFullscreenUpgrade();
         headerCollapsed = false;
         preFullscreenHeaderCollapsed = null;
+        clearPendingSynthMaterials();
       },
       createBuiltinWorldbook: createBuiltinWorldbook,
       createDefaultWorldbookTemplate: createDefaultWorldbookTemplate,
@@ -10225,6 +10419,15 @@
       deleteSaveSlot: deleteSaveSlot,
       importSaveAsNewSlot: importSaveAsNewSlot,
       buildLocationTreeNodes: buildLocationTreeNodes,
+      renderDrawer: renderDrawer,
+      getSelectedSynthMaterials: getSelectedSynthMaterials,
+      buildSynthPromptFromSelection: buildSynthPromptFromSelection,
+      updateSynthSelectedBtn: updateSynthSelectedBtn,
+      synthesizeSelectedItems: synthesizeSelectedItems,
+      setPendingSynthMaterials: setPendingSynthMaterials,
+      getPendingSynthMaterials: getPendingSynthMaterials,
+      clearPendingSynthMaterials: clearPendingSynthMaterials,
+      reconcileConsumedWithPendingMaterials: reconcileConsumedWithPendingMaterials,
       parseNpcChatReply: parseNpcChatReply,
       buildNpcChatSystemPrompt: buildNpcChatSystemPrompt,
       sendNpcPrivateChat: sendNpcPrivateChat,
