@@ -6,7 +6,7 @@ var app = require("./app.js");
 function runSimulationTests() {
   // 1. 游戏内时间推进（timeAdvance / time / 跨天 / scene.time 同步）
   (function testGameClockAdvanceAndFormatting() {
-    assert.strictEqual(app.APP_VERSION, "1.6.0");
+    assert.strictEqual(app.APP_VERSION, "1.7.0");
 
     app.clearMemoryStore();
     var all = app.loadWorldbooks();

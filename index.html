@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0E1116">
   <title>万物合成 · 世界书库</title>
-  <link rel="stylesheet" href="style.css?v=1.6.0">
+  <link rel="stylesheet" href="style.css?v=1.7.0">
 </head>
 
 <body>
@@ -48,6 +48,7 @@
       <div class="lobby-toolbar">
         <button class="primary-btn" type="button" onclick="openWorldbookEditor()">＋ 创建世界书</button>
         <div class="lobby-toolbar-sub">
+          <button class="secondary-btn" type="button" onclick="openPersonaManager()">🎭 我的角色</button>
           <button class="secondary-btn" type="button" onclick="openOverlay('wb-import-overlay')">📥 导入 JSON</button>
           <button id="restore-builtin-btn" class="secondary-btn" type="button" style="display:none;"
             onclick="restoreBuiltinWorldbook()">🔄 恢复默认世界书</button>
@@ -63,7 +64,7 @@
       <div id="worldbook-list" class="wb-grid"></div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.6.0</span>
+        <span id="lobby-version-label">当前版本 v1.7.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </div>
@@ -141,7 +142,9 @@
         <div id="npc-list" style="font-size:13px;margin-top:3px;"></div>
       </div>
 
-      <div class="section-label">💾 当前世界书存档与导出</div>
+      <div class="section-label">💾 存档管理与导出</div>
+      <button class="primary-btn" type="button" style="width:100%;margin-bottom:8px;"
+        onclick="closeOverlay('drawer-overlay');openSavesOverlay();">📂 打开多存档列表（最多 10 个）</button>
       <div style="display:flex;gap:6px;margin-bottom:8px;">
         <button class="secondary-btn" type="button" style="flex:1;" onclick="saveSlot(1)">存1</button>
         <button class="secondary-btn" type="button" style="flex:1;" onclick="saveSlot(2)">存2</button>
@@ -153,17 +156,18 @@
         <button class="secondary-btn" type="button" style="flex:1;" onclick="loadSlot(3)">读3</button>
       </div>
       <textarea id="save-code-box" class="field-input" rows="2" placeholder="存档 JSON 码导入/导出区（不含密钥）..."></textarea>
-      <div style="display:flex;gap:6px;margin-bottom:8px;">
-        <button class="secondary-btn" type="button" style="flex:1;" onclick="exportSaveCode()">导出存档码</button>
-        <button class="secondary-btn" type="button" style="flex:1;" onclick="importSaveCode()">导入存档码</button>
+      <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+        <button class="secondary-btn" type="button" style="flex:1;min-width:92px;" onclick="exportSaveCode()">导出存档码</button>
+        <button class="secondary-btn" type="button" style="flex:1;min-width:92px;" onclick="importSaveCode(false)">覆盖导入</button>
+        <button class="secondary-btn" type="button" style="flex:1;min-width:104px;" onclick="importSaveCode(true)">导入为新存档</button>
       </div>
       <button class="danger-btn" type="button" style="width:100%;margin-bottom:8px;" onclick="resetCurrentGame()">🔄
-        重开本世界书（保留存档槽与密钥）</button>
+        重开本世界书（新建存档或重置）</button>
       <button class="secondary-btn" type="button" style="width:100%;" onclick="closeOverlay('drawer-overlay');returnToLobby();">🏠
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.6.0</span>
+        <span id="drawer-version-label">当前版本 v1.7.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </aside>
@@ -567,6 +571,7 @@
         <button class="close-btn" type="button" onclick="closeOverlay('wb-action-overlay')">取消</button>
       </div>
       <div class="modal-body wb-action-body">
+        <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('saves')">💾 存档列表</button>
         <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('edit')">✏️ 编辑世界书设定</button>
         <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('duplicate')">📋 复制为新世界书</button>
         <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('export')">📤 导出为 JSON 文件</button>
@@ -684,7 +689,120 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.6.0"></script>
+  <!-- 我的角色（角色卡管理弹窗） -->
+  <div id="persona-overlay" class="overlay" onclick="if(event.target===this)closeOverlay('persona-overlay')">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2>🎭 我的角色卡</h2>
+        <button class="close-btn" type="button" onclick="closeOverlay('persona-overlay')">关闭</button>
+      </div>
+      <div class="modal-body">
+        <p class="helper-text" style="margin-top:0;">角色卡全局保存，可在不同世界开启新推演时重复使用，模型将始终以选中的主角身份来叙述。</p>
+        <div id="persona-list" class="persona-list"></div>
+
+        <div class="settings-card" style="margin-top:12px;">
+          <div class="section-label" style="margin-top:0;">✨ 新增 / 编辑角色卡</div>
+          <div class="wb-grid-2">
+            <div>
+              <div class="section-label" style="margin-top:4px;">名字 *</div>
+              <input id="persona-name-input" class="field-input" placeholder="例如：沈夜">
+            </div>
+            <div>
+              <div class="section-label" style="margin-top:4px;">性别</div>
+              <input id="persona-gender-input" class="field-input" placeholder="例如：男 / 女 / 自定义">
+            </div>
+          </div>
+          <div class="section-label" style="margin-top:4px;">外貌</div>
+          <input id="persona-appearance-input" class="field-input" placeholder="例如：黑发微卷，左眼角有浅疤，常穿深灰风衣">
+          <div class="section-label" style="margin-top:4px;">性格</div>
+          <input id="persona-personality-input" class="field-input" placeholder="例如：冷静克制，重情义，对未知事物充满好奇">
+          <div class="section-label" style="margin-top:4px;">背景</div>
+          <textarea id="persona-background-input" class="field-input" rows="2" placeholder="例如：曾经做过夜班电台记者，擅长察言观色"></textarea>
+          <div class="section-label" style="margin-top:4px;">简短备注（可选）</div>
+          <input id="persona-note-input" class="field-input" placeholder="例如：随身总带着一枚旧铜币">
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <button id="persona-save-btn" type="button" class="primary-btn" style="flex:1;" onclick="savePersonaFromForm()">新建并保存角色卡</button>
+            <button id="persona-cancel-edit-btn" type="button" class="secondary-btn" style="display:none;" onclick="resetPersonaForm()">取消编辑</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新开局选择主角弹窗 -->
+  <div id="new-game-persona-overlay" class="overlay" onclick="if(event.target===this)closeOverlay('new-game-persona-overlay')">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h2 id="new-game-persona-title">开启新推演 · 选择主角</h2>
+          <div id="new-game-persona-sub" class="wb-action-sub"></div>
+        </div>
+        <button class="close-btn" type="button" onclick="closeOverlay('new-game-persona-overlay')">取消</button>
+      </div>
+      <div class="modal-body">
+        <div class="section-label" style="margin-top:0;">选择本次游玩的身份</div>
+        <div id="new-game-persona-choices" class="persona-choices"></div>
+
+        <button type="button" class="secondary-btn" style="width:100%;margin-top:8px;" onclick="toggleInlinePersonaCreate()">➕ 现场新建一个角色卡</button>
+        <div id="inline-persona-panel" class="settings-card" style="display:none;margin-top:8px;">
+          <div class="wb-grid-2">
+            <input id="inline-persona-name" class="field-input" placeholder="角色名字 *">
+            <input id="inline-persona-gender" class="field-input" placeholder="性别">
+          </div>
+          <input id="inline-persona-appearance" class="field-input" placeholder="外貌简述">
+          <input id="inline-persona-personality" class="field-input" placeholder="性格特征">
+          <textarea id="inline-persona-background" class="field-input" rows="2" placeholder="出身背景"></textarea>
+          <button type="button" class="secondary-btn" style="width:100%;" onclick="saveInlinePersonaAndSelect()">保存并选中该角色卡</button>
+        </div>
+
+        <div class="section-label">存档名称（可选）</div>
+        <input id="new-game-save-name" class="field-input" placeholder="留空则自动命名，例如：二周目探索">
+
+        <button type="button" class="primary-btn" style="width:100%;margin-top:8px;" onclick="confirmStartNewGameWithPersona()">🚀 开始推演</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 多存档列表弹窗 -->
+  <div id="saves-overlay" class="overlay" onclick="if(event.target===this)closeOverlay('saves-overlay')">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h2 id="saves-modal-title">存档列表</h2>
+          <div id="saves-modal-sub" class="wb-action-sub"></div>
+        </div>
+        <button class="close-btn" type="button" onclick="closeOverlay('saves-overlay')">关闭</button>
+      </div>
+      <div class="modal-body">
+        <button type="button" class="primary-btn" style="width:100%;margin-bottom:12px;" onclick="startNewSaveFromSavesModal()">＋ 新建存档（可选角色卡）</button>
+        <div id="saves-modal-list" class="saves-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NPC 角色一对一私聊弹窗 -->
+  <div id="npc-chat-overlay" class="overlay npc-chat-overlay" onclick="if(event.target===this)closeOverlay('npc-chat-overlay')">
+    <div class="modal-sheet npc-chat-sheet" role="dialog" aria-modal="true" aria-labelledby="npc-chat-title">
+      <div class="modal-head npc-chat-head">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <button class="close-btn" type="button" onclick="closeOverlay('npc-chat-overlay')">← 返回</button>
+          <div style="min-width:0;">
+            <h2 id="npc-chat-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">角色私聊</h2>
+            <div id="npc-chat-subtitle" class="wb-action-sub"></div>
+          </div>
+        </div>
+        <button class="mini-btn danger-btn" type="button" onclick="clearActiveNpcPrivateChat()">清空</button>
+      </div>
+      <div id="npc-chat-error" class="inline-error-box" style="display:none;margin:8px 14px 0;"></div>
+      <div id="npc-chat-messages" class="npc-chat-messages"></div>
+      <div class="npc-chat-inputbar">
+        <textarea id="npc-chat-input" class="field-input npc-chat-textarea" rows="1" placeholder="私下对 TA 说点什么…"></textarea>
+        <button id="npc-chat-send-btn" type="button" class="primary-btn npc-chat-send-btn" onclick="handleSendNpcPrivateChat()">发送</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=1.7.0"></script>
 </body>
 
 </html>
