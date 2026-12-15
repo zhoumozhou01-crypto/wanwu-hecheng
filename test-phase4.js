@@ -23,12 +23,12 @@ function makeJsonResponse(obj, status) {
 async function runPhase4Tests() {
   // 1. 版本号与页面关键元素检查
   (function testVersionAndHtmlBindings() {
-    assert.strictEqual(app.APP_VERSION, "1.14.0");
+    assert.strictEqual(app.APP_VERSION, "1.15.0");
     var verJson = JSON.parse(fs.readFileSync(path.join(__dirname, "version.json"), "utf8"));
-    assert(["1.13.1", "1.14.0"].indexOf(verJson.version) !== -1);
+    assert(["1.13.1", "1.14.0", "1.15.0"].indexOf(verJson.version) !== -1);
     var html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-    assert(html.indexOf("style.css?v=1.14.0") !== -1, "index.html 应包含 style.css?v=1.14.0");
-    assert(html.indexOf("app.js?v=1.14.0") !== -1, "index.html 应包含 app.js?v=1.14.0");
+    assert(html.indexOf("style.css?v=1.15.0") !== -1, "index.html 应包含 style.css?v=1.15.0");
+    assert(html.indexOf("app.js?v=1.15.0") !== -1, "index.html 应包含 app.js?v=1.15.0");
     assert(html.indexOf('id="persona-overlay"') !== -1, "应包含我的角色弹窗");
     assert(html.indexOf('id="new-game-persona-overlay"') !== -1, "应包含开局选角弹窗");
     assert(html.indexOf('id="saves-overlay"') !== -1, "应包含多存档列表弹窗");

@@ -3452,8 +3452,139 @@ html[data-theme="light"] .switch-slider {
 }
 
 /* ==================== 减少动效偏好（全局关闭动画与过渡） ==================== */
+/* ==================== v1.15.0 回合结算卡片与撤回按钮 ==================== */
+.footer-top-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 6px;
+}
+
+.footer-top-row .quick-chips-wrap {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.undo-turn-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: var(--bg-float);
+  border: 1px solid var(--border-strong);
+  color: var(--text-main);
+  border-radius: var(--radius-pill);
+  min-height: 34px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .undo-turn-btn:hover:not(:disabled) {
+    border-color: var(--accent-border);
+    background: var(--bg-muted);
+  }
+}
+
+.undo-turn-btn:active:not(:disabled) {
+  transform: scale(0.96);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.undo-turn-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.settlement-card {
+  background: var(--bg-float);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--teal);
+  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  margin-top: -4px;
+  box-shadow: var(--shadow-subtle);
+  animation: storyCardEnter var(--dur-short) var(--ease-out) both;
+}
+
+.settlement-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--teal);
+  margin-bottom: 6px;
+  letter-spacing: 0.02em;
+}
+
+.settlement-turn-tag {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
+}
+
+.settlement-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+}
+
+.settlement-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  max-width: 100%;
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+.settlement-item.is-up {
+  background: var(--green-bg);
+  border-color: var(--green-border);
+  color: var(--green-text);
+}
+
+.settlement-item.is-down {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.settlement-item.is-level {
+  background: var(--gold-bg);
+  border-color: var(--gold-border);
+  color: var(--gold-text);
+  font-weight: 700;
+}
+
+.settlement-item.is-info {
+  background: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-text);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .story-card,
+  .settlement-card,
   .user-bubble,
   .toast,
   .overlay.open,

@@ -130,11 +130,11 @@ function makeJsonResponse(ok, status, obj) {
 async function runV1140Tests() {
   // 1. 版本号、HTML 与 CSS 检查
   (function testVersionHtmlAndCss() {
-    assert.strictEqual(app.APP_VERSION, "1.14.0", "APP_VERSION 应为 1.14.0");
+    assert.strictEqual(app.APP_VERSION, "1.15.0", "APP_VERSION 应为 1.15.0");
     var html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-    assert(html.indexOf("style.css?v=1.14.0") !== -1);
-    assert(html.indexOf("app.js?v=1.14.0") !== -1);
-    assert(html.indexOf("当前版本 v1.14.0") !== -1);
+    assert(html.indexOf("style.css?v=1.15.0") !== -1);
+    assert(html.indexOf("app.js?v=1.15.0") !== -1);
+    assert(html.indexOf("当前版本 v1.15.0") !== -1);
     assert(html.indexOf("600-800字") !== -1, "短档按钮应显示 600-800字");
     assert(html.indexOf("900-1300字") !== -1, "中档按钮应显示 900-1300字");
     assert(html.indexOf("1500-2200字") !== -1, "长档按钮应显示 1500-2200字");

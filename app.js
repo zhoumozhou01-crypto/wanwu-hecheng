@@ -1,7 +1,8 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.14.0";
+  var APP_VERSION = "1.15.0";
+  var MAX_UNDO_SNAPSHOTS = 10;
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var HEADER_COLLAPSED_STORAGE_KEY = "synth_earth_header_collapsed";
   var FULLSCREEN_PREF_STORAGE_KEY = "synth_earth_fullscreen_pref";
@@ -1612,11 +1613,89 @@
     return out;
   }
 
+  function resolveEnergyStatField(wb) {
+    var book = wb || activeWorldbook || createBuiltinWorldbook();
+    var fields = Array.isArray(book.statFields) ? book.statFields : [];
+    var energyKeys = ["energy", "stamina", "vitality", "vigor", "fatigue", "tili", "jingli"];
+    var found = fields.find(function (f) {
+      if (!f || f.type !== "number" || !f.key) return false;
+      var k = String(f.key).toLowerCase();
+      var lbl = String(f.label || "");
+      return energyKeys.indexOf(k) !== -1 || /充能|精力|体力|耐力/.test(lbl);
+    });
+    if (found) {
+      return {
+        key: found.key,
+        label: found.label || "精力",
+        type: "number",
+        initialValue: (found.initialValue !== undefined && !isNaN(Number(found.initialValue))) ? Number(found.initialValue) : 100,
+        min: found.min !== undefined ? found.min : 0,
+        max: found.max !== undefined ? found.max : null,
+        isFallback: false
+      };
+    }
+    return {
+      key: "energy",
+      label: "精力",
+      type: "number",
+      initialValue: 100,
+      min: 0,
+      max: 100,
+      isFallback: true
+    };
+  }
+
+  function getEffectiveStatFields(wb) {
+    var book = wb || activeWorldbook || createBuiltinWorldbook();
+    var fields = Array.isArray(book.statFields) ? book.statFields.slice() : [];
+    var energyField = resolveEnergyStatField(book);
+    if (energyField.isFallback && !fields.some(function (f) { return f && f.key === energyField.key; })) {
+      fields.push({
+        key: energyField.key,
+        label: energyField.label,
+        type: "number",
+        initialValue: energyField.initialValue,
+        min: energyField.min,
+        max: energyField.max
+      });
+    }
+    return fields;
+  }
+
+  function getXpRequiredForLevel(level) {
+    var lv = Math.floor(Number(level));
+    if (!isFinite(lv) || lv < 1) lv = 1;
+    return lv * 100;
+  }
+
+  function getCumulativeXp(level, xp) {
+    var lv = Math.floor(Number(level));
+    if (!isFinite(lv) || lv < 1) lv = 1;
+    var curXp = Math.floor(Number(xp));
+    if (!isFinite(curXp) || curXp < 0) curXp = 0;
+    return 50 * (lv - 1) * lv + curXp;
+  }
+
+  function normalizeLevelAndXpStats(statsObj) {
+    if (!statsObj || typeof statsObj !== "object") return statsObj;
+    var lv = Math.floor(Number(statsObj.level));
+    if (!isFinite(lv) || lv < 1) lv = 1;
+    var xp = Math.floor(Number(statsObj.xp));
+    if (!isFinite(xp) || xp < 0) xp = 0;
+    while (xp >= getXpRequiredForLevel(lv)) {
+      xp -= getXpRequiredForLevel(lv);
+      lv += 1;
+    }
+    statsObj.level = lv;
+    statsObj.xp = xp;
+    return statsObj;
+  }
+
   function createDefaultGameState(wb, opts) {
     opts = opts || {};
     var book = wb || activeWorldbook || createBuiltinWorldbook();
     var stats = {};
-    (book.statFields || []).forEach(function (f) {
+    getEffectiveStatFields(book).forEach(function (f) {
       if (!f || !f.key) return;
       if (f.type === "number") {
         var n = Number(f.initialValue);
@@ -1625,9 +1704,15 @@
         stats[f.key] = String(f.initialValue != null ? f.initialValue : "");
       }
     });
-    if (book.id === BUILTIN_WORLDBOOK_ID && stats.maxEnergy == null) {
-      stats.maxEnergy = 100;
+    var energyField = resolveEnergyStatField(book);
+    if (stats[energyField.key] === undefined || stats[energyField.key] === null || isNaN(Number(stats[energyField.key]))) {
+      stats[energyField.key] = energyField.initialValue;
     }
+    if ((book.id === BUILTIN_WORLDBOOK_ID || energyField.isFallback) && stats.maxEnergy == null) {
+      stats.maxEnergy = energyField.max != null ? energyField.max : 100;
+    }
+    stats.level = 1;
+    stats.xp = 0;
 
     var memories = Array.isArray(book.initialMemories) && book.initialMemories.length
       ? JSON.parse(JSON.stringify(book.initialMemories))
@@ -1661,6 +1746,7 @@
       suggestions: [],
       memories: memories,
       history: [],
+      undoSnapshots: [],
       openingEntry: null,
       scene: sceneInit,
       storySummary: "",
@@ -2375,12 +2461,76 @@
     return "literary";
   }
 
+  function normalizeSettlementForHistory(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var items = Array.isArray(raw.items)
+      ? raw.items
+          .filter(function (it) { return it && typeof it === "object" && typeof it.text === "string" && it.text.trim(); })
+          .map(function (it) {
+            return {
+              kind: typeof it.kind === "string" ? it.kind : "info",
+              text: it.text.trim(),
+              tone: typeof it.tone === "string" ? it.tone : "info"
+            };
+          })
+      : [];
+    if (items.length === 0) return null;
+    return {
+      hasChanges: true,
+      items: items
+    };
+  }
+
+  function normalizeUndoSnapshots(rawList, maxHistLen, book) {
+    if (!Array.isArray(rawList)) return [];
+    var out = [];
+    rawList.forEach(function (snap) {
+      if (!snap || typeof snap !== "object" || !snap.stats || typeof snap.stats !== "object") return;
+      var loc = typeof snap.location === "string" ? snap.location : "";
+      var snapStats = Object.assign({}, snap.stats);
+      var energyField = resolveEnergyStatField(book);
+      if (snapStats[energyField.key] === undefined || snapStats[energyField.key] === null || isNaN(Number(snapStats[energyField.key]))) {
+        snapStats[energyField.key] = energyField.initialValue;
+      }
+      normalizeLevelAndXpStats(snapStats);
+      var hLen = typeof snap.historyLength === "number" && isFinite(snap.historyLength)
+        ? Math.max(0, Math.min(maxHistLen, Math.floor(snap.historyLength)))
+        : 0;
+      out.push({
+        turn: typeof snap.turn === "number" && snap.turn >= 1 ? snap.turn : 1,
+        location: loc,
+        clock: normalizeClock(snap.clock, snap.scene && snap.scene.time),
+        stats: JSON.parse(JSON.stringify(snapStats)),
+        backpack: normalizeBackpack(snap.backpack, []),
+        npcs: normalizeNpcList(snap.npcs),
+        quests: normalizeQuestList(snap.quests),
+        locations: normalizeLocationsList(snap.locations, loc),
+        suggestions: normalizeSuggestionsList(snap.suggestions) || [],
+        memories: Array.isArray(snap.memories) ? JSON.parse(JSON.stringify(snap.memories.filter(function (m) { return m && typeof m === "object" && typeof m.text === "string"; }))) : [],
+        scene: normalizeSceneState(snap.scene, loc),
+        storySummary: typeof snap.storySummary === "string" ? snap.storySummary : "",
+        historyLength: hLen,
+        userText: typeof snap.userText === "string" ? snap.userText : "",
+        isOoc: Boolean(snap.isOoc)
+      });
+    });
+    if (out.length > MAX_UNDO_SNAPSHOTS) {
+      out = out.slice(-MAX_UNDO_SNAPSHOTS);
+    }
+    return out;
+  }
+
   function mergeGameState(parsed, wb) {
     var book = wb || activeWorldbook || getWorldbookById((parsed && parsed.worldbookId) || "") || createBuiltinWorldbook();
     var def = createDefaultGameState(book);
     if (!parsed || typeof parsed !== "object") return def;
     var cleanStats = (parsed.stats && typeof parsed.stats === "object") ? parsed.stats : {};
     var mergedStats = Object.assign({}, def.stats, cleanStats);
+    var energyField = resolveEnergyStatField(book);
+    if (mergedStats[energyField.key] === undefined || mergedStats[energyField.key] === null || isNaN(Number(mergedStats[energyField.key]))) {
+      mergedStats[energyField.key] = energyField.initialValue;
+    }
+    normalizeLevelAndXpStats(mergedStats);
     var cleanSettings = (parsed.settings && typeof parsed.settings === "object") ? parsed.settings : {};
     var mergedSettings = Object.assign({}, def.settings, cleanSettings);
     mergedSettings.length = normalizeStoryLength(cleanSettings.length, cleanSettings.lengthVersion);
@@ -2411,6 +2561,23 @@
       };
     }
 
+    var mergedHistory = Array.isArray(parsed.history)
+      ? parsed.history
+          .filter(function (h) { return h && typeof h === "object" && typeof h.text === "string"; })
+          .map(function (h) {
+            var copy = Object.assign({}, h);
+            if (copy.settlement !== undefined) {
+              var normSettle = normalizeSettlementForHistory(copy.settlement);
+              if (normSettle) {
+                copy.settlement = normSettle;
+              } else {
+                delete copy.settlement;
+              }
+            }
+            return copy;
+          })
+      : [];
+
     return {
       worldbookId: book.id,
       activeSaveId: typeof parsed.activeSaveId === "string" ? parsed.activeSaveId : "",
@@ -2426,9 +2593,8 @@
       locations: mergedLocations,
       suggestions: mergedSuggestions,
       memories: Array.isArray(parsed.memories) ? parsed.memories.filter(function (m) { return m && typeof m === "object" && typeof m.text === "string"; }) : def.memories,
-      history: Array.isArray(parsed.history)
-        ? parsed.history.filter(function (h) { return h && typeof h === "object" && typeof h.text === "string"; })
-        : [],
+      history: mergedHistory,
+      undoSnapshots: normalizeUndoSnapshots(parsed.undoSnapshots, mergedHistory.length, book),
       openingEntry: mergedOpening,
       scene: mergedScene,
       storySummary: typeof parsed.storySummary === "string" ? parsed.storySummary.trim() : "",
@@ -2759,7 +2925,7 @@
     if (!strip) return;
     strip.innerHTML = "";
     var book = activeWorldbook || createBuiltinWorldbook();
-    var fields = Array.isArray(book.statFields) ? book.statFields : [];
+    var fields = getEffectiveStatFields(book);
     var personaName = (gameState && gameState.persona && gameState.persona.name) ? String(gameState.persona.name).trim() : "";
     var hasIdentityField = fields.some(function (f) { return f && f.label === "身份"; });
 
@@ -2798,6 +2964,14 @@
       pill.innerHTML = escapeHtml(f.label) + " <b>" + escapeHtml(displayVal) + "</b>";
       strip.appendChild(pill);
     });
+
+    var curLv = Math.max(1, Math.floor(Number(gameState && gameState.stats && gameState.stats.level) || 1));
+    var curXp = Math.max(0, Math.floor(Number(gameState && gameState.stats && gameState.stats.xp) || 0));
+    var needXp = getXpRequiredForLevel(curLv);
+    var lvPill = document.createElement("span");
+    lvPill.className = "stat-pill stat-pill-level";
+    lvPill.innerHTML = "等级 <b>Lv." + curLv + " (" + curXp + "/" + needXp + ")</b>";
+    strip.appendChild(lvPill);
   }
 
   // ========== 安卓 APK 外壳环境识别、安全全屏屏蔽与硬件返回键处理 ==========
@@ -3484,6 +3658,7 @@
       npcBadgeEl.textContent = npcCount > 0 ? ("(" + npcCount + ")") : "";
     }
     syncOocUI();
+    syncUndoButtonUI();
     renderQuickChips();
     renderStatusStrip();
     syncHeaderAndFullscreenUI();
@@ -5435,6 +5610,7 @@
         appendUserBubble(item.text, Boolean(item.ooc));
       } else if (item.isOpening) {
         appendStoryCard(item.turn || 1, item.text, false, {
+          isOpening: true,
           titleOverride: (gameState.openingEntry && gameState.openingEntry.title) || "第 1 段 · 专属序章",
           subOverride: (gameState.openingEntry && gameState.openingEntry.sub) || gameState.location,
           historyIndex: idx,
@@ -5444,7 +5620,8 @@
         appendStoryCard(item.turn, item.text, idx === lastAiIndex, {
           refused: Boolean(item.refused),
           historyIndex: idx,
-          imageKey: item.imageKey || ""
+          imageKey: item.imageKey || "",
+          settlement: item.settlement || null
         });
       }
     });
@@ -8604,17 +8781,387 @@
     return first;
   }
 
+  function captureCompactStateSnapshot(st) {
+    var s = st || {};
+    var loc = typeof s.location === "string" ? s.location : "";
+    return {
+      turn: typeof s.turn === "number" && s.turn >= 1 ? s.turn : 1,
+      location: loc,
+      clock: JSON.parse(JSON.stringify(normalizeClock(s.clock, s.scene && s.scene.time))),
+      stats: JSON.parse(JSON.stringify(s.stats || {})),
+      backpack: JSON.parse(JSON.stringify(Array.isArray(s.backpack) ? s.backpack : [])),
+      npcs: JSON.parse(JSON.stringify(Array.isArray(s.npcs) ? s.npcs : [])),
+      quests: JSON.parse(JSON.stringify(Array.isArray(s.quests) ? s.quests : [])),
+      locations: JSON.parse(JSON.stringify(Array.isArray(s.locations) ? s.locations : [])),
+      suggestions: JSON.parse(JSON.stringify(Array.isArray(s.suggestions) ? s.suggestions : [])),
+      memories: JSON.parse(JSON.stringify(Array.isArray(s.memories) ? s.memories : [])),
+      scene: JSON.parse(JSON.stringify(normalizeSceneState(s.scene, loc))),
+      storySummary: typeof s.storySummary === "string" ? s.storySummary : ""
+    };
+  }
+
+  function createUndoSnapshot(st, userText, isOoc, historyLengthOverride) {
+    var snap = captureCompactStateSnapshot(st);
+    var hist = Array.isArray(st && st.history) ? st.history : [];
+    snap.historyLength = typeof historyLengthOverride === "number"
+      ? Math.max(0, Math.min(hist.length, Math.floor(historyLengthOverride)))
+      : hist.length;
+    snap.userText = String(userText || "");
+    snap.isOoc = Boolean(isOoc);
+    return snap;
+  }
+
+  function pushUndoSnapshot(snap) {
+    if (!gameState || !snap) return;
+    if (!Array.isArray(gameState.undoSnapshots)) gameState.undoSnapshots = [];
+    gameState.undoSnapshots.push(snap);
+    if (gameState.undoSnapshots.length > MAX_UNDO_SNAPSHOTS) {
+      gameState.undoSnapshots = gameState.undoSnapshots.slice(-MAX_UNDO_SNAPSHOTS);
+    }
+  }
+
+  function canUndoTurn() {
+    return Boolean(!isSending && gameState && Array.isArray(gameState.undoSnapshots) && gameState.undoSnapshots.length > 0);
+  }
+
+  function syncUndoButtonUI() {
+    if (typeof document === "undefined") return;
+    var btn = document.getElementById("undo-turn-btn");
+    if (!btn) return;
+    var hasUndo = Boolean(gameState && Array.isArray(gameState.undoSnapshots) && gameState.undoSnapshots.length > 0);
+    btn.style.display = hasUndo ? "" : "none";
+    btn.disabled = !hasUndo || Boolean(isSending);
+    btn.setAttribute("aria-hidden", hasUndo ? "false" : "true");
+    if (hasUndo) {
+      btn.title = "撤回上一回合（可连续撤回 " + gameState.undoSnapshots.length + " 步）";
+    }
+  }
+
+  function restoreGameStateFromSnapshot(targetState, snap) {
+    if (!targetState || !snap) return targetState;
+    targetState.turn = typeof snap.turn === "number" && snap.turn >= 1 ? snap.turn : 1;
+    targetState.location = typeof snap.location === "string" ? snap.location : "";
+    targetState.clock = normalizeClock(JSON.parse(JSON.stringify(snap.clock || {})), snap.scene && snap.scene.time);
+    targetState.stats = JSON.parse(JSON.stringify(snap.stats || {}));
+    targetState.backpack = normalizeBackpack(JSON.parse(JSON.stringify(snap.backpack || [])), []);
+    targetState.npcs = normalizeNpcList(JSON.parse(JSON.stringify(snap.npcs || [])));
+    targetState.quests = normalizeQuestList(JSON.parse(JSON.stringify(snap.quests || [])));
+    targetState.locations = normalizeLocationsList(JSON.parse(JSON.stringify(snap.locations || [])), targetState.location);
+    targetState.suggestions = normalizeSuggestionsList(snap.suggestions) || [];
+    targetState.memories = JSON.parse(JSON.stringify(Array.isArray(snap.memories) ? snap.memories : []));
+    targetState.scene = normalizeSceneState(JSON.parse(JSON.stringify(snap.scene || {})), targetState.location);
+    targetState.storySummary = typeof snap.storySummary === "string" ? snap.storySummary : "";
+    return targetState;
+  }
+
+  function undoLastTurn() {
+    if (isSending || !gameState || !Array.isArray(gameState.undoSnapshots) || gameState.undoSnapshots.length === 0) {
+      return null;
+    }
+    var snap = gameState.undoSnapshots.pop();
+    var hist = Array.isArray(gameState.history) ? gameState.history : [];
+    var cutLen = Math.max(0, Math.min(hist.length, Math.floor(Number(snap.historyLength) || 0)));
+    var recalledText = String(snap.userText || "");
+    var recalledOoc = Boolean(snap.isOoc);
+    if (!recalledText) {
+      for (var i = cutLen; i < hist.length; i++) {
+        if (hist[i] && hist[i].role === "user" && typeof hist[i].text === "string" && hist[i].text.trim()) {
+          recalledText = hist[i].text;
+          recalledOoc = Boolean(hist[i].ooc);
+          break;
+        }
+      }
+    }
+
+    gameState.history = hist.slice(0, cutLen);
+    restoreGameStateFromSnapshot(gameState, snap);
+    clearPendingSynthMaterials();
+
+    if (typeof document !== "undefined") {
+      var input = document.getElementById("action-input");
+      if (input) {
+        input.value = recalledText;
+        autoResizeTextarea(input);
+      }
+      oocModeEnabled = recalledOoc;
+      rebuildStreamFromHistory();
+      renderQuickChips();
+      syncUI();
+    }
+    persistAutoSave();
+    showToast("已撤回上一回合，可修改后重新发送");
+    return {
+      ok: true,
+      recalledText: recalledText,
+      isOoc: recalledOoc,
+      turn: gameState.turn,
+      remainingUndoCount: gameState.undoSnapshots.length
+    };
+  }
+
+  function computeRoundSettlement(beforeState, afterState, wb) {
+    var book = wb || activeWorldbook || createBuiltinWorldbook();
+    var bState = beforeState || {};
+    var aState = afterState || {};
+    var bStats = bState.stats || {};
+    var aStats = aState.stats || {};
+    var items = [];
+
+    // 1. 游戏内经过的时间 / 当前时间
+    var bClock = normalizeClock(bState.clock, bState.scene && bState.scene.time);
+    var aClock = normalizeClock(aState.clock, aState.scene && aState.scene.time);
+    var bTotalSlots = (bClock.day - 1) * TIME_SLOTS.length + bClock.slotIndex;
+    var aTotalSlots = (aClock.day - 1) * TIME_SLOTS.length + aClock.slotIndex;
+    var slotDiff = aTotalSlots - bTotalSlots;
+    var bClockText = formatClockText(bClock);
+    var aClockText = formatClockText(aClock);
+    if (slotDiff > 0) {
+      var days = Math.floor(slotDiff / TIME_SLOTS.length);
+      var remSlots = slotDiff % TIME_SLOTS.length;
+      var elapsedStr = (days > 0 ? (days + "天") : "") + (remSlots > 0 ? ((remSlots * 3) + "小时") : "");
+      items.push({
+        kind: "time",
+        text: "⏱ 时间 +" + elapsedStr + "（当前：" + aClockText + "）",
+        tone: "info"
+      });
+    } else if (aClockText !== bClockText) {
+      items.push({
+        kind: "time",
+        text: "⏱ 当前时间：" + aClockText,
+        tone: "info"
+      });
+    }
+
+    // 2. 精力变化（按当前世界书能量/体力字段标签，无则用默认「精力」）
+    var energyField = resolveEnergyStatField(book);
+    var bEnergy = Number(bStats[energyField.key]);
+    if (isNaN(bEnergy)) bEnergy = energyField.initialValue;
+    var aEnergy = Number(aStats[energyField.key]);
+    if (isNaN(aEnergy)) aEnergy = energyField.initialValue;
+    var energyDiff = aEnergy - bEnergy;
+    if (energyDiff !== 0) {
+      var maxEnergy = (energyField.key === "energy" && aStats.maxEnergy != null) ? aStats.maxEnergy : energyField.max;
+      var energySign = energyDiff > 0 ? ("+" + energyDiff) : String(energyDiff);
+      var energyCurStr = (maxEnergy !== undefined && maxEnergy !== null && maxEnergy !== "")
+        ? (aEnergy + "/" + maxEnergy)
+        : String(aEnergy);
+      items.push({
+        kind: "energy",
+        text: "⚡ " + energyField.label + " " + energySign + "（" + energyCurStr + "）",
+        tone: energyDiff > 0 ? "up" : "down"
+      });
+    }
+
+    // 3. 经验（XP）获得与升级
+    var bLv = Math.max(1, Math.floor(Number(bStats.level) || 1));
+    var bXp = Math.max(0, Math.floor(Number(bStats.xp) || 0));
+    var aLv = Math.max(1, Math.floor(Number(aStats.level) || 1));
+    var aXp = Math.max(0, Math.floor(Number(aStats.xp) || 0));
+    var xpGain = getCumulativeXp(aLv, aXp) - getCumulativeXp(bLv, bXp);
+    var needXp = getXpRequiredForLevel(aLv);
+    if (xpGain !== 0) {
+      var xpSign = xpGain > 0 ? ("+" + xpGain) : String(xpGain);
+      items.push({
+        kind: "xp",
+        text: "✨ 经验 " + xpSign + "（" + aXp + "/" + needXp + "）",
+        tone: xpGain > 0 ? "up" : "down"
+      });
+    }
+    if (aLv > bLv) {
+      items.push({
+        kind: "level",
+        text: "🎉 升级！Lv." + aLv,
+        tone: "level"
+      });
+    }
+
+    // 4. NPC 关系 / 好感变化
+    var bNpcs = normalizeNpcList(bState.npcs);
+    var aNpcs = normalizeNpcList(aState.npcs);
+    var bNpcMap = {};
+    bNpcs.forEach(function (n) {
+      bNpcMap[normalizeNpcKey(n.name)] = n;
+    });
+    aNpcs.forEach(function (npc) {
+      var prev = bNpcMap[normalizeNpcKey(npc.name)];
+      if (!prev) {
+        var relTag = (npc.relation && npc.relation !== "初识" && npc.relation !== "陌生") ? ("（" + npc.relation + "）") : "";
+        items.push({
+          kind: "npc",
+          text: "👤 新认识：" + npc.name + relTag,
+          tone: "info"
+        });
+        return;
+      }
+      var affDiff = (Number(npc.affection) || 0) - (Number(prev.affection) || 0);
+      var relChanged = String(npc.relation || "") !== String(prev.relation || "");
+      if (affDiff !== 0) {
+        var affSign = affDiff > 0 ? ("+" + affDiff) : String(affDiff);
+        var relSuffix = (relChanged && npc.relation) ? ("（" + npc.relation + "）") : "";
+        items.push({
+          kind: "npc",
+          text: "👤 " + npc.name + " 好感 " + affSign + relSuffix,
+          tone: affDiff > 0 ? "up" : "down"
+        });
+      } else if (relChanged && npc.relation) {
+        items.push({
+          kind: "npc",
+          text: "👤 " + npc.name + " 关系：" + npc.relation,
+          tone: "info"
+        });
+      }
+    });
+
+    // 5. 其他数值变化（资金、生命、震动度等）
+    getEffectiveStatFields(book).forEach(function (f) {
+      if (!f || f.type !== "number" || !f.key) return;
+      if (f.key === energyField.key || f.key === "xp" || f.key === "level") return;
+      var bv = Number(bStats[f.key]);
+      var av = Number(aStats[f.key]);
+      if (isNaN(bv) || isNaN(av) || av === bv) return;
+      var diff = av - bv;
+      var diffStr = diff > 0 ? ("+" + diff.toLocaleString()) : diff.toLocaleString();
+      var curDisplay = (f.max !== undefined && f.max !== null && f.max !== "")
+        ? (av + "/" + f.max)
+        : ((f.prefix || "") + av.toLocaleString() + (f.unit || ""));
+      var isCurrency = /^(money|gold|credits|stones|budget)$/i.test(f.key);
+      var tone = (f.key === "shock" || f.key === "cyberLoad") ? (diff > 0 ? "down" : "up") : (diff > 0 ? "up" : "down");
+      items.push({
+        kind: isCurrency ? "money" : "stat",
+        text: (isCurrency ? "💰 " : "📊 ") + f.label + " " + diffStr + "（" + curDisplay + "）",
+        tone: tone
+      });
+    });
+
+    // 6. 地点变化
+    var bLoc = String(bState.location || "").trim();
+    var aLoc = String(aState.location || "").trim();
+    if (aLoc && aLoc !== bLoc) {
+      items.push({
+        kind: "location",
+        text: "📍 地点：" + (bLoc ? (bLoc + " → " + aLoc) : aLoc),
+        tone: "info"
+      });
+    }
+
+    // 7. 物品获得 / 消耗
+    var bPack = normalizeBackpack(bState.backpack, []);
+    var aPack = normalizeBackpack(aState.backpack, []);
+    var packMap = {};
+    bPack.forEach(function (it) {
+      var k = normalizeItemKey(it.name);
+      if (!k) return;
+      packMap[k] = { name: it.name, before: (packMap[k] ? packMap[k].before : 0) + (it.count || 0), after: 0 };
+    });
+    aPack.forEach(function (it) {
+      var k = normalizeItemKey(it.name);
+      if (!k) return;
+      if (!packMap[k]) packMap[k] = { name: it.name, before: 0, after: 0 };
+      packMap[k].name = it.name;
+      packMap[k].after += (it.count || 0);
+    });
+    var gainedTexts = [];
+    var consumedTexts = [];
+    Object.keys(packMap).forEach(function (k) {
+      var row = packMap[k];
+      var d = row.after - row.before;
+      if (d > 0) gainedTexts.push(row.name + (d > 1 ? (" ×" + d) : ""));
+      if (d < 0) consumedTexts.push(row.name + (Math.abs(d) > 1 ? (" ×" + Math.abs(d)) : ""));
+    });
+    if (gainedTexts.length > 0) {
+      items.push({
+        kind: "gained",
+        text: "🎒 获得：" + gainedTexts.join("、"),
+        tone: "up"
+      });
+    }
+    if (consumedTexts.length > 0) {
+      items.push({
+        kind: "consumed",
+        text: "📦 消耗：" + consumedTexts.join("、"),
+        tone: "down"
+      });
+    }
+
+    return {
+      hasChanges: items.length > 0,
+      items: items
+    };
+  }
+
+  function buildSettlementCardElement(settlement, turnNum) {
+    if (typeof document === "undefined") return null;
+    var norm = normalizeSettlementForHistory(settlement);
+    if (!norm || !norm.hasChanges || norm.items.length === 0) return null;
+
+    var card = document.createElement("section");
+    card.className = "settlement-card";
+    card.setAttribute("aria-label", "回合结算");
+    if (turnNum !== undefined && turnNum !== null) {
+      card.setAttribute("data-turn", String(turnNum));
+    }
+
+    var header = document.createElement("div");
+    header.className = "settlement-header";
+    var titleSpan = document.createElement("span");
+    titleSpan.textContent = "📋 回合结算";
+    header.appendChild(titleSpan);
+    if (turnNum !== undefined && turnNum !== null) {
+      var turnSpan = document.createElement("span");
+      turnSpan.className = "settlement-turn-tag";
+      turnSpan.textContent = "第 " + turnNum + " 段";
+      header.appendChild(turnSpan);
+    }
+    card.appendChild(header);
+
+    var listEl = document.createElement("div");
+    listEl.className = "settlement-items";
+    norm.items.forEach(function (it) {
+      var itemEl = document.createElement("span");
+      var toneClass = (it.tone === "up" || it.tone === "down" || it.tone === "level" || it.tone === "info")
+        ? (" is-" + it.tone)
+        : "";
+      itemEl.className = "settlement-item" + toneClass;
+      itemEl.textContent = it.text;
+      listEl.appendChild(itemEl);
+    });
+    card.appendChild(listEl);
+    return card;
+  }
+
   function applyStoryTurnResult(turnResult, userText, applyOpts) {
+    applyOpts = applyOpts || {};
+    if (!applyOpts.snapshotCaptured && gameState) {
+      var histArr = Array.isArray(gameState.history) ? gameState.history : [];
+      var lastH = histArr.length > 0 ? histArr[histArr.length - 1] : null;
+      var endsWithUser = Boolean(lastH && lastH.role === "user");
+      var snapHistLen = endsWithUser ? (histArr.length - 1) : histArr.length;
+      var snapUserText = (userText != null && String(userText).trim()) ? String(userText) : (endsWithUser ? String(lastH.text || "") : "");
+      var snapIsOoc = applyOpts.isOoc !== undefined ? Boolean(applyOpts.isOoc) : Boolean(endsWithUser && lastH.ooc);
+      pushUndoSnapshot(createUndoSnapshot(gameState, snapUserText, snapIsOoc, snapHistLen));
+    }
+
     if (turnResult && turnResult.refused) {
       // 连续拒绝时不修改任何数值、背包或记忆，仅记录标记 refused 的历史条目（发给模型时跳过）
       var refusedText = String(turnResult.rawReply || "").trim();
       gameState.history.push({ role: "ai", turn: gameState.turn + 1, text: refusedText, refused: true });
-      return { refused: true, displayText: refusedText, turn: gameState.turn + 1 };
+      return { refused: true, displayText: refusedText, turn: gameState.turn + 1, settlement: null };
     }
+    var beforeState = captureCompactStateSnapshot(gameState);
     var cleanedReply = parseAndApplyState(turnResult.rawReply, userText, applyOpts);
+    var settlement = computeRoundSettlement(beforeState, gameState, activeWorldbook);
     gameState.turn += 1;
-    gameState.history.push({ role: "ai", turn: gameState.turn, text: cleanedReply });
-    return { refused: false, displayText: cleanedReply, turn: gameState.turn };
+    var aiEntry = { role: "ai", turn: gameState.turn, text: cleanedReply };
+    if (settlement && settlement.hasChanges) {
+      aiEntry.settlement = settlement;
+    }
+    gameState.history.push(aiEntry);
+    return {
+      refused: false,
+      displayText: cleanedReply,
+      turn: gameState.turn,
+      settlement: (settlement && settlement.hasChanges) ? settlement : null
+    };
   }
 
   function buildSystemInstruction(wbOverride, stateOverride, extraOptions) {
@@ -8653,14 +9200,20 @@
       return (entry.title ? ("- 【" + entry.title + "】") : "- ") + entry.content;
     }).join("\n");
 
-    var statLines = (book.statFields || []).map(function (f) {
+    var effFields = getEffectiveStatFields(book);
+    var statLines = effFields.map(function (f) {
       var val = st.stats && st.stats[f.key] !== undefined ? st.stats[f.key] : f.initialValue;
       var suffix = (f.type === "number" && f.max !== undefined && f.max !== null && f.max !== "") ? ("/" + f.max) : "";
       var prefix = (f.type === "number" && f.prefix) ? f.prefix : "";
       return f.key + "(" + f.label + ")=" + prefix + val + suffix;
-    }).join("，");
+    });
+    var curLv = Math.max(1, Math.floor(Number(st.stats && st.stats.level) || 1));
+    var curXp = Math.max(0, Math.floor(Number(st.stats && st.stats.xp) || 0));
+    statLines.push("level(等级)=Lv." + curLv);
+    statLines.push("xp(经验)=" + curXp + "/" + getXpRequiredForLevel(curLv));
+    var statLinesText = statLines.join("，");
 
-    var firstNumKey = ((book.statFields || []).find(function (f) { return f.type === "number"; }) || {}).key || "energy";
+    var firstNumKey = ((effFields.find(function (f) { return f.type === "number"; }) || {})).key || "energy";
     var curTurn = Number(st.turn) || 1;
     var summaryHint = (curTurn >= 8 && curTurn % 8 === 0)
       ? ("【本回合摘要任务】当前已推进至第 " + curTurn + " 回合，请在 [STATE] 中额外附带 \"summary\": \"对目前为止全部剧情的累计摘要（300字以内）\"。")
@@ -8699,7 +9252,7 @@
         "6. 玩家输入若是对叙事者的指示（如「跳过这段」「换个场景」「OOC:…」），按指示调整。",
       buildAdultPromptSection(st),
       "推演风格：" + (engineModifiers[(st.settings && st.settings.engine) || "pro"] || engineModifiers.pro),
-      "当前状态：时间=" + clockText + "，地点=" + st.location + (statLines ? ("，" + statLines) : "") + "。",
+      "当前状态：时间=" + clockText + "，地点=" + st.location + (statLinesText ? ("，" + statLinesText) : "") + "。",
       (synthEnabled ? "当前背包：" : "当前随身物品：") + invLines,
       npcLineText ? ("已知人物：" + npcLineText) : "",
       questLineText ? ("进行中任务：" + questLineText) : "",
@@ -8722,12 +9275,12 @@
       parts.push("1. 每次回复的最末尾都必须附上 [STATE: {...}]（只输出本回合实际发生变化的字段，没变化的字段省略；若没有任何变化则输出 [STATE: {}]）。无论本回合有没有变化，都必须附上这个状态块，绝不能省略；使用标准 JSON 格式：");
     }
 
-    parts.push('[STATE: {"success": true, "statDeltas": {"' + firstNumKey + '": 0}, "statSets": {}, "location": "", "timeAdvance": "2小时", "time": "", "consumed": [], "gained": [], "memory": "一句话事实或无", "npcUpdates": [{"name": "角色名", "affectionDelta": 5, "relation": "朋友", "role": "身份", "notes": "近况备注"}], "quests": [{"title": "任务名", "type": "支线", "status": "进行中", "progress": "当前进度"}], "locations": [{"name": "新地点", "desc": "地点简述", "connections": ["出发地点"]}], "suggestions": ["以我为主语的下一步行动1", "行动2", "行动3"], "scene": {"time": "第1天 傍晚", "place": "地点", "present": ["在场人物"], "playerDoing": "主角正在做的事", "pending": ["未了结线索"], "lastPlayerAction": "玩家行动"}}]');
+    parts.push('[STATE: {"success": true, "statDeltas": {"' + firstNumKey + '": 0, "xp": 0}, "statSets": {}, "location": "", "timeAdvance": "2小时", "time": "", "consumed": [], "gained": [], "memory": "一句话事实或无", "npcUpdates": [{"name": "角色名", "affectionDelta": 5, "relation": "朋友", "role": "身份", "notes": "近况备注"}], "quests": [{"title": "任务名", "type": "支线", "status": "进行中", "progress": "当前进度"}], "locations": [{"name": "新地点", "desc": "地点简述", "connections": ["出发地点"]}], "suggestions": ["以我为主语的下一步行动1", "行动2", "行动3"], "scene": {"time": "第1天 傍晚", "place": "地点", "present": ["在场人物"], "playerDoing": "主角正在做的事", "pending": ["未了结线索"], "lastPlayerAction": "玩家行动"}}]');
     parts.push(
       "说明：示例列出全部字段，实际只写变化的字段，未变化字段一律省略；没有任何变化时直接写 [STATE: {}]。" +
       (synthEnabled
-        ? "发生变动时再写对应字段：statDeltas（数值增减）、statSets（文本新值）、consumed/gained（消耗/获得物品，多件材料写如 [\"旧智能手机 x2\"]）、"
-        : "发生变动时再写对应字段：statDeltas（数值增减）、statSets（文本新值）、consumed/gained（消耗/获得物品）、") +
+        ? "发生变动时再写对应字段：statDeltas（数值增减，含 xp 经验值，按剧情合理增减如 10-50）、statSets（文本新值）、consumed/gained（消耗/获得物品，多件材料写如 [\"旧智能手机 x2\"]）、"
+        : "发生变动时再写对应字段：statDeltas（数值增减，含 xp 经验值，按剧情合理增减如 10-50）、statSets（文本新值）、consumed/gained（消耗/获得物品）、") +
       "timeAdvance 或 time、npcUpdates（仅本回合变化或新登场 NPC）、quests（新增或推进的任务）、locations（新地点）、suggestions（3-4条下一步建议）、scene（仅变化的场景快照；OOC 回合不改 scene.lastPlayerAction）。" + summaryHint
     );
     parts.push(buildWritingStyleBlock(st, book));
@@ -8766,6 +9319,7 @@
         input.value = "";
         autoResizeTextarea(input);
       }
+      pushUndoSnapshot(createUndoSnapshot(gameState, bubbleDisplayText, oocCheck.isOoc));
       appendUserBubble(bubbleDisplayText, oocCheck.isOoc);
       gameState.history.push({ role: "user", text: bubbleDisplayText, ooc: oocCheck.isOoc });
       if (!overrideOpts.preserveDraftInput && oocModeEnabled) {
@@ -8776,6 +9330,7 @@
     }
 
     isSending = true;
+    syncUndoButtonUI();
     var sendBtn = document.getElementById("send-btn");
     sendBtn.disabled = true;
     sendBtn.textContent = "推演中...";
@@ -8887,13 +9442,15 @@
       loadingCard.remove();
       var applied = applyStoryTurnResult(turnResult, bubbleDisplayText, {
         isOoc: oocCheck.isOoc,
-        synthMaterials: overrideOpts.synthMaterials
+        synthMaterials: overrideOpts.synthMaterials,
+        snapshotCaptured: true
       });
       var newHistIdx = (gameState && Array.isArray(gameState.history)) ? (gameState.history.length - 1) : -1;
       appendStoryCard(applied.turn, applied.displayText, true, {
         refused: applied.refused,
         historyIndex: newHistIdx,
-        imageKey: (newHistIdx >= 0 && gameState.history[newHistIdx] && gameState.history[newHistIdx].imageKey) || ""
+        imageKey: (newHistIdx >= 0 && gameState.history[newHistIdx] && gameState.history[newHistIdx].imageKey) || "",
+        settlement: applied.settlement || null
       });
       syncUI();
       persistAutoSave();
@@ -8906,6 +9463,7 @@
       var errMsg = (err && err.message) ? err.message : "请检查网络连接后重试";
       var needSettings = Boolean(err && (err.code === "NO_API_KEY" || err.code === "GROK_NOT_PAIRED" || err.code === "GROK_AUTH_ERROR"));
       appendErrorCard(gameState.turn, errMsg, needSettings);
+      syncUndoButtonUI();
     } finally {
       clearPendingSynthMaterials();
       if (waitTimer) {
@@ -8915,6 +9473,7 @@
       isSending = false;
       sendBtn.disabled = false;
       sendBtn.textContent = "发送";
+      syncUndoButtonUI();
     }
   }
 
@@ -9068,6 +9627,7 @@
       moneyDelta: 0,
       energyDelta: 0,
       shockDelta: 0,
+      xpDelta: 0,
       statDeltas: {},
       statSets: {},
       location: "",
@@ -9119,6 +9679,11 @@
         if (!isNaN(Number(lowerMap.moneydelta))) result.moneyDelta = Number(lowerMap.moneydelta);
         if (!isNaN(Number(lowerMap.energydelta))) result.energyDelta = Number(lowerMap.energydelta);
         if (!isNaN(Number(lowerMap.shockdelta))) result.shockDelta = Number(lowerMap.shockdelta);
+        if (!isNaN(Number(lowerMap.xpdelta))) {
+          result.xpDelta = Number(lowerMap.xpdelta);
+        } else if (typeof lowerMap.xp === "number" && isFinite(lowerMap.xp)) {
+          result.xpDelta = Number(lowerMap.xp);
+        }
 
         if (lowerMap.statdeltas && typeof lowerMap.statdeltas === "object" && !Array.isArray(lowerMap.statdeltas)) {
           Object.keys(lowerMap.statdeltas).forEach(function (sk) {
@@ -9208,6 +9773,8 @@
         result.energyDelta = Number(v);
       } else if (k === "shockdelta" && !isNaN(Number(v))) {
         result.shockDelta = Number(v);
+      } else if (k === "xpdelta" && !isNaN(Number(v))) {
+        result.xpDelta = Number(v);
       } else if (k === "consumed" || k === "consumeditems" || k === "removed" || k === "removeditems" || k === "used" || k === "useditems" || k === "materials" || k === "removeitem" || k === "removeitems") {
         result.consumed = result.consumed.concat(parseItemList(v, backpack, true));
       } else if (k === "gained" || k === "gaineditems" || k === "added" || k === "addeditems" || k === "produced" || k === "additem" || k === "additems") {
@@ -9351,12 +9918,16 @@
   function applyStatDeltaForField(key, delta) {
     if (!delta || isNaN(Number(delta))) return;
     var book = activeWorldbook || createBuiltinWorldbook();
-    var field = (book.statFields || []).find(function (f) { return f.key === key; });
-    if (!field && gameState.stats[key] === undefined) return;
+    var field = getEffectiveStatFields(book).find(function (f) { return f.key === key; });
+    if (!field && key !== "xp" && key !== "level" && gameState.stats[key] === undefined) return;
     var cur = Number(gameState.stats[key]);
     if (isNaN(cur)) cur = 0;
+    if (key === "xp") {
+      gameState.stats.xp = Math.max(0, Math.floor(cur + Number(delta)));
+      return;
+    }
     var next = cur + Number(delta);
-    var minVal = (field && field.min !== undefined) ? field.min : 0;
+    var minVal = (field && field.min !== undefined) ? field.min : (key === "level" ? 1 : 0);
     var maxVal = (key === "energy" && gameState.stats.maxEnergy != null)
       ? gameState.stats.maxEnergy
       : (field && field.max !== undefined ? field.max : null);
@@ -9442,12 +10013,16 @@
     if (parsedState.shockDelta && !updatedKeys.shock) {
       applyStatDeltaForField("shock", parsedState.shockDelta);
     }
+    if (parsedState.xpDelta && !updatedKeys.xp) {
+      applyStatDeltaForField("xp", parsedState.xpDelta);
+    }
     Object.keys(parsedState.statSets || {}).forEach(function (sk) {
       var val = parsedState.statSets[sk];
       if (val !== undefined && val !== null && String(val).trim() !== "" && !isEmptyItemToken(String(val))) {
         gameState.stats[sk] = val;
       }
     });
+    normalizeLevelAndXpStats(gameState.stats);
     if (parsedState.location) {
       gameState.location = parsedState.location;
     }
@@ -9793,26 +10368,47 @@
     }
 
     stream.appendChild(card);
+    if (!cardOptions.refused && !cardOptions.isOpening && cardOptions.settlement) {
+      var settleCard = buildSettlementCardElement(cardOptions.settlement, turnNum);
+      if (settleCard) {
+        stream.appendChild(settleCard);
+      }
+    }
     stream.scrollTop = stream.scrollHeight;
   }
 
   function rewriteLastSegment() {
-    if (isSending || gameState.history.length === 0) return;
+    if (isSending || !gameState || gameState.history.length === 0) return;
     var lastEntry = gameState.history[gameState.history.length - 1];
+    var stream = document.getElementById("story-stream");
     if (lastEntry && lastEntry.role === "ai") {
       gameState.history.pop();
       if (!lastEntry.refused) {
-        gameState.turn = Math.max(1, gameState.turn - 1);
+        var snaps = Array.isArray(gameState.undoSnapshots) ? gameState.undoSnapshots : [];
+        var topSnap = snaps.length > 0 ? snaps[snaps.length - 1] : null;
+        if (topSnap && topSnap.historyLength === Math.max(0, gameState.history.length - 1)) {
+          restoreGameStateFromSnapshot(gameState, topSnap);
+        } else {
+          gameState.turn = Math.max(1, gameState.turn - 1);
+        }
       }
-    }
-    var stream = document.getElementById("story-stream");
-    if (stream.lastElementChild && stream.lastElementChild.classList.contains("story-card")) {
-      stream.lastElementChild.remove();
+      if (stream) {
+        while (stream.lastElementChild && (stream.lastElementChild.classList.contains("settlement-card") || stream.lastElementChild.classList.contains("story-card"))) {
+          var isStory = stream.lastElementChild.classList.contains("story-card");
+          stream.lastElementChild.remove();
+          if (isStory) break;
+        }
+      }
+    } else if (stream) {
+      if (stream.lastElementChild && stream.lastElementChild.classList.contains("story-card")) {
+        stream.lastElementChild.remove();
+      }
     }
     var lastUser = gameState.history[gameState.history.length - 1];
     var actionText = lastUser ? lastUser.text : "继续推进当前场景";
     persistAutoSave();
-    handleSend(actionText, { isOoc: Boolean(lastUser && lastUser.ooc) });
+    syncUI();
+    return handleSend(actionText, { isOoc: Boolean(lastUser && lastUser.ooc), isRewrite: true });
   }
 
   async function runDeepMemoryEnhance() {
@@ -12121,6 +12717,7 @@
     window.exportSaveCode = exportSaveCode;
     window.importSaveCode = importSaveCode;
     window.resetCurrentGame = resetCurrentGame;
+    window.undoLastTurn = undoLastTurn;
     window.selectAiSource = selectAiSource;
     window.switchProviderMode = switchProviderMode;
     window.refreshGrokStatus = refreshGrokStatus;
@@ -12547,7 +13144,22 @@
       rebuildStreamFromHistory: rebuildStreamFromHistory,
       renderStoryContentInto: renderStoryContentInto,
       getEffectiveThinkingLevel: getEffectiveThinkingLevel,
-      escapeHtml: escapeHtml
+      escapeHtml: escapeHtml,
+      MAX_UNDO_SNAPSHOTS: MAX_UNDO_SNAPSHOTS,
+      resolveEnergyStatField: resolveEnergyStatField,
+      getEffectiveStatFields: getEffectiveStatFields,
+      getXpRequiredForLevel: getXpRequiredForLevel,
+      getCumulativeXp: getCumulativeXp,
+      normalizeLevelAndXpStats: normalizeLevelAndXpStats,
+      computeRoundSettlement: computeRoundSettlement,
+      buildSettlementCardElement: buildSettlementCardElement,
+      createUndoSnapshot: createUndoSnapshot,
+      pushUndoSnapshot: pushUndoSnapshot,
+      canUndoTurn: canUndoTurn,
+      syncUndoButtonUI: syncUndoButtonUI,
+      undoLastTurn: undoLastTurn,
+      rewriteLastSegment: rewriteLastSegment,
+      handleSend: handleSend
     };
   }
 })();
