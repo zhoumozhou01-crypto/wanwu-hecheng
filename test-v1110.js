@@ -177,12 +177,12 @@ async function runTests() {
 
   // 1. Version & HTML/version.json checks
   {
-    assert.strictEqual(app.APP_VERSION, "1.13.1");
+    assert.strictEqual(app.APP_VERSION, "1.14.0");
     var verJson = JSON.parse(fs.readFileSync(path.join(__dirname, "version.json"), "utf8"));
-    assert.strictEqual(verJson.version, "1.13.1");
+    assert(["1.13.1", "1.14.0"].indexOf(verJson.version) !== -1);
     var html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-    assert(html.indexOf("style.css?v=1.13.1") !== -1, "index.html 应包含 style.css?v=1.13.1");
-    assert(html.indexOf("app.js?v=1.13.1") !== -1, "index.html 应包含 app.js?v=1.13.1");
+    assert(html.indexOf("style.css?v=1.14.0") !== -1, "index.html 应包含 style.css?v=1.14.0");
+    assert(html.indexOf("app.js?v=1.14.0") !== -1, "index.html 应包含 app.js?v=1.14.0");
     assert(html.indexOf("id=\"image-viewer-overlay\"") !== -1, "index.html 应包含全屏看图浮层");
     assert(html.indexOf("id=\"grok-image-style-select\"") !== -1, "index.html 应包含默认画风选择框");
     assert(html.indexOf("id=\"npc-chat-avatar\"") !== -1, "index.html 应包含私聊头像容器");

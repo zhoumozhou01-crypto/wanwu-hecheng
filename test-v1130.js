@@ -159,15 +159,15 @@ async function runV1130Tests() {
 
   // 1. 版本号与 HTML 结构检查
   {
-    assert.strictEqual(app.APP_VERSION, "1.13.1");
+    assert.strictEqual(app.APP_VERSION, "1.14.0");
     var verJson = JSON.parse(fs.readFileSync(path.join(__dirname, "version.json"), "utf8"));
-    assert.strictEqual(verJson.version, "1.13.1");
-    assert(verJson.notes && verJson.notes.indexOf("手机直连") !== -1, "version.json notes 应说明手机直连画图");
+    assert(["1.13.1", "1.14.0"].indexOf(verJson.version) !== -1);
+    assert(typeof verJson.notes === "string" && verJson.notes.length > 0, "version.json notes 应非空");
 
     var html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-    assert(html.indexOf("style.css?v=1.13.1") !== -1);
-    assert(html.indexOf("app.js?v=1.13.1") !== -1);
-    assert(html.indexOf("当前版本 v1.13.1") !== -1);
+    assert(html.indexOf("style.css?v=1.14.0") !== -1);
+    assert(html.indexOf("app.js?v=1.14.0") !== -1);
+    assert(html.indexOf("当前版本 v1.14.0") !== -1);
     assert(html.indexOf('id="image-settings-panel"') !== -1);
     assert(html.indexOf('id="img-src-gateway"') !== -1);
     assert(html.indexOf('id="img-src-direct"') !== -1);

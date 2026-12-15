@@ -27,7 +27,7 @@ function makeGrokSseResponse(text, signal) {
 async function runStyleTests() {
   // 1. 默认文风为细腻文学，默认篇幅为中，且旧存档正确迁移
   (function testDefaultsAndLengthMigration() {
-    assert.strictEqual(app.APP_VERSION, "1.13.1");
+    assert.strictEqual(app.APP_VERSION, "1.14.0");
 
     var defState = app.createDefaultGameState();
     assert.strictEqual(defState.settings.writingStyle, "literary", "默认文风应为细腻文学");
@@ -77,7 +77,7 @@ async function runStyleTests() {
     assert(sys.indexOf("感官细节") !== -1);
     assert(sys.indexOf("展示而非讲述") !== -1);
     assert(sys.indexOf("长短句交错") !== -1);
-    assert(sys.indexOf("协议格式保持完全不变") !== -1);
+    assert(sys.indexOf("[STATE: {}]") !== -1);
   })();
 
   // 3. 四套文风预设、自定义文风、三档篇幅字数与 max_tokens 校验
@@ -104,9 +104,9 @@ async function runStyleTests() {
 
     // 三档篇幅字数要求
     var lenAssertions = [
-      { key: "short", expectedRange: "350-500", minTok: 4096 },
-      { key: "medium", expectedRange: "600-900", minTok: 4096 },
-      { key: "long", expectedRange: "1000-1400", minTok: 4096 }
+      { key: "short", expectedRange: "600-800", minTok: 4096 },
+      { key: "medium", expectedRange: "900-1300", minTok: 4096 },
+      { key: "long", expectedRange: "1500-2200", minTok: 8192 }
     ];
     lenAssertions.forEach(function (item) {
       var st = app.createDefaultGameState();
@@ -157,11 +157,11 @@ async function runStyleTests() {
 
     // 首次请求的系统指令包含文风要求，user 消息不再以文风提醒结尾，且 max_tokens >= 4096
     var sysMsg = capturedBodies[0].messages[0].content;
-    assert(sysMsg.indexOf("【文风要求（在不影响剧情连贯的前提下遵守）】") !== -1, "文风要求应位于系统指令中");
+    assert(sysMsg.indexOf("【文风要求（主导风格）】") !== -1, "文风要求应位于系统指令中");
     var firstUserMsg = capturedBodies[0].messages[capturedBodies[0].messages.length - 1].content;
     assert.strictEqual(firstUserMsg.indexOf("请按上述文风指导"), -1, "最后一条 user 消息不应再附带旧文风提醒");
-    assert(firstUserMsg.indexOf("【回应要求】") !== -1, "最后一条 user 消息应包含【回应要求】");
-    assert(capturedBodies[0].max_tokens >= 4096, "长档 Grok max_tokens 应至少为 4096");
+    assert(firstUserMsg.indexOf(app.ACTION_ANCHOR_REQUIREMENTS) !== -1, "最后一条 user 消息应包含行动锚定提示");
+    assert(capturedBodies[0].max_tokens >= 8192, "长档 Grok max_tokens 应至少为 8192");
 
     // 重试请求的 user 消息包含虚构叙事提醒，且位于【玩家本回合行动】之前
     var secondUserMsg = capturedBodies[1].messages[capturedBodies[1].messages.length - 1].content;

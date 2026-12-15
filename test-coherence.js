@@ -63,7 +63,7 @@ function makeJsonErrResponse(status, obj) {
 async function runCoherenceTests() {
   // 1. 消息数组交替、以 user 开始、跳过 refused、去掉 [STATE] 保留 [SYNTHESIS]、末尾锚定且无文风提醒
   (function testAlternatingMessagesAndAnchoring() {
-    assert.strictEqual(app.APP_VERSION, "1.13.1");
+    assert.strictEqual(app.APP_VERSION, "1.14.0");
 
     var history = [
       { role: "ai", text: "开场白：秋叶原雨夜霓虹。\n[STATE: {\"success\": true}]" },
@@ -102,10 +102,10 @@ async function runCoherenceTests() {
     // 最后一条 user 消息锚定格式检查
     var sceneIdx = lastMsg.content.indexOf("【当前场景状态】");
     var actionIdx = lastMsg.content.indexOf("【玩家本回合行动】我问佐藤：这附近哪里能买到旧真空管？");
-    var reqIdx = lastMsg.content.indexOf("【回应要求】");
+    var reqIdx = lastMsg.content.indexOf(app.ACTION_ANCHOR_REQUIREMENTS);
     assert(sceneIdx !== -1, "应包含【当前场景状态】");
     assert(actionIdx !== -1 && actionIdx > sceneIdx, "【玩家本回合行动】应紧跟场景状态且含原文本");
-    assert(reqIdx !== -1 && reqIdx > actionIdx, "【回应要求】应位于行动之后");
+    assert(reqIdx !== -1 && reqIdx > actionIdx, "行动锚定提示应位于行动之后");
     assert.strictEqual(lastMsg.content.indexOf("写出细腻、有画面感的小说正文"), -1, "最后一条消息不应以文风提醒结尾");
     assert.strictEqual(lastMsg.content.indexOf("请紧接以上剧情"), -1, "不应再包含“请紧接以上剧情”");
   })();
@@ -120,9 +120,9 @@ async function runCoherenceTests() {
 
     var sysOff = app.buildSystemInstruction(null, st);
     var rulesIdx = sysOff.indexOf("【剧情连贯铁律（最高优先级）】");
-    var styleIdx = sysOff.indexOf("【文风要求（在不影响剧情连贯的前提下遵守）】");
+    var styleIdx = sysOff.indexOf("【文风要求（主导风格）】");
     assert(rulesIdx !== -1, "系统指令必须包含【剧情连贯铁律（最高优先级）】");
-    assert(styleIdx !== -1, "系统指令文风块标题应更新为【文风要求（在不影响剧情连贯的前提下遵守）】");
+    assert(styleIdx !== -1, "系统指令文风块标题应为【文风要求（主导风格）】");
     assert(rulesIdx < styleIdx, "剧情连贯铁律应位于前部高优先级区");
     assert.strictEqual(sysOff.indexOf("文风指导（最高优先级"), -1, "文风块不得再声称最高优先级");
     assert.strictEqual(sysOff.indexOf("压过前面所有规则说明"), -1, "不得再包含压过前面规则的措辞");
@@ -207,12 +207,12 @@ async function runCoherenceTests() {
     );
     assert(capturedPayloads[0].systemInstruction && capturedPayloads[0].systemInstruction.parts[0].text.indexOf("【剧情连贯铁律（最高优先级）】") !== -1);
 
-    // 第二次回退为单个 user 消息，且完整保留【玩家本回合行动】与【回应要求】
+    // 第二次回退为单个 user 消息，且完整保留【玩家本回合行动】与行动锚定提示
     var secondContents = capturedPayloads[1].contents;
     assert.strictEqual(secondContents.length, 1);
     assert.strictEqual(secondContents[0].role, "user");
     assert(secondContents[0].parts[0].text.indexOf("【玩家本回合行动】我问佐藤：那盒旧真空管多少钱？") !== -1);
-    assert(secondContents[0].parts[0].text.indexOf("【回应要求】") !== -1);
+    assert(secondContents[0].parts[0].text.indexOf(app.ACTION_ANCHOR_REQUIREMENTS) !== -1);
   })();
 
   // 5. [STATE].scene 与 [STATE].summary 解析保存、scene 缺失时保留旧值、旧存档兼容

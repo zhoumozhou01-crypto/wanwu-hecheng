@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.13.1";
+  var APP_VERSION = "1.14.0";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var HEADER_COLLAPSED_STORAGE_KEY = "synth_earth_header_collapsed";
   var FULLSCREEN_PREF_STORAGE_KEY = "synth_earth_fullscreen_pref";
@@ -58,8 +58,8 @@
     web_novel: {
       id: "web_novel",
       name: "网文爽文",
-      desc: "节奏快、情绪起伏大、强调爽点与旁观者震惊反应，兼顾画面细节",
-      guide: "文风定位「网文爽文」：节奏紧凑犀利、情绪起伏强烈、爽感拉满。突出主角破局与跨界造物的震撼感，并着重通过旁观者瞳孔微缩、动作凝滞、低声惊呼等具体画面与神态来侧面衬托冲击力（切忌空洞喊口号，必须用具体画面落地）。"
+      desc: "爽感鲜明、节奏张弛有度，人物性格突出、画面代入感强",
+      guide: "文风定位「网文爽文」：行文痛快有张力，节奏随场景自然起伏——该爆发冲突时干脆凌厉、爽感透彻，日常或过渡片段也可以从容鲜活。写出鲜明的感官画面与动作反馈，让主角的能力、奇遇或反差优势真正落地；人物有各自鲜明的性格、算计与口吻，推进场景往前发展而非原地打转，忌空洞喊口号或堆砌套话。"
     },
     concise_fast: {
       id: "concise_fast",
@@ -69,15 +69,16 @@
     }
   };
   var STORY_LENGTH_SPECS = {
-    short: { id: "short", label: "短", wordRange: "约 350-500 字", promptLine: "单段正文篇幅：约 350-500 字，紧凑凝练但保持充分的画面与感官细节。", maxTokens: 4096 },
-    medium: { id: "medium", label: "中", wordRange: "约 600-900 字", promptLine: "单段正文篇幅：约 600-900 字，展开充分的环境、动作、对话与心理描写。", maxTokens: 4096 },
-    long: { id: "long", label: "长", wordRange: "约 1000-1400 字", promptLine: "单段正文篇幅：约 1000-1400 字，以长篇小说章节质感从容铺陈场景细节、人物交锋与情绪层次。", maxTokens: 6144 }
+    short: { id: "short", label: "短", wordRange: "约 600-800 字", promptLine: "单段小说正文篇幅：约 600-800 字（仅指小说正文，不含末尾状态标签），写出充分的感官画面、动作与对话推进。", maxTokens: 8192 },
+    medium: { id: "medium", label: "中", wordRange: "约 900-1300 字", promptLine: "单段小说正文篇幅：约 900-1300 字（仅指小说正文，不含末尾状态标签），从容展开环境、动作、人物交锋与心理描写。", maxTokens: 8192 },
+    long: { id: "long", label: "长", wordRange: "约 1500-2200 字", promptLine: "单段小说正文篇幅：约 1500-2200 字（仅指小说正文，不含末尾状态标签），以长篇小说章节质感从容铺陈场景细节、人物性格碰撞与情绪层次。", maxTokens: 8192 }
   };
+  var STORY_TURN_TEMPERATURE = 0.9;
   var STORY_HISTORY_LIMIT = 18;
   var STORY_CONTEXT_CHAR_BUDGET = 12000;
   var STORY_EARLIER_AI_CHAR_LIMIT = 600;
   var STORY_MEMORY_NON_PINNED_LIMIT = 20;
-  var ACTION_ANCHOR_REQUIREMENTS = "【回应要求】先直接回应并呈现这个行动本身及其直接结果（若是对话就让对方回应这句话；若是动作就写这个动作发生的过程和结果），然后再写世界与他人的反应。不要跳过、忽略或替换玩家的行动，不要替玩家做决定或说玩家没说的话。随后附 [STATE]。";
+  var ACTION_ANCHOR_REQUIREMENTS = "请顺着玩家这一行动自然展开本回合小说正文：先写出该行动带来的直接画面与结果，再让 NPC 主动反应、推动场景向前发展，节奏随情境自由变化；绝不替玩家角色做关键决定、说出关键台词或代做选择。正文写完后，必须在最末尾附上 [STATE] 状态块（只写变化的字段；没有变化也要写 [STATE: {}]，不能省略）。";
   var PRESET_GEMINI_MODELS = [
     { id: "gemini-3-flash-preview", label: "gemini-3-flash-preview（推荐 · 免费可用）" },
     { id: "gemini-flash-lite-latest", label: "gemini-flash-lite-latest（极速 · 免费可用）" },
@@ -148,7 +149,7 @@
       location: "东京·台东区·浅草桥",
       worldSetting: "2026年真实现代地球，无修仙魔法；主角位于东京·台东区·浅草桥出租屋，周边有老旧五金街与秋叶原二手电子摊。",
       coreRules: "主角绑定【终极万物合成系统】，凌驾于现代地球物理常规之上：电子废品、合金材料、生物基因、书籍知识乃至抽象概念，世间万物皆可无条件融合，100%合成成功，且必定触发正向跃迁。",
-      narrativePrompt: "保持现代地球真实感与都市烟火气，每次合成后展现造物的具体功能、物理表现与旁观者反差。",
+      narrativePrompt: "立足现代地球都市背景，每次合成后生动展现造物的具体功能、感官表现与人物反差反应，具体笔触与节奏随所选文风展开。",
       openingTitle: "第 1 段 · 序章觉醒",
       openingSub: "2026 · 东京·台东区·浅草桥",
       openingText: [
@@ -239,7 +240,7 @@
       location: "青云宗·外门药园",
       worldSetting: "玄黄修真界，正道大宗青云宗屹立群峰云海之间。外门杂役每日耕耘灵田、炼气筑基，内门天骄御剑穿云、争锋问道。宗门规矩森严，灵石、丹药与功法传承皆须凭本事与机缘争取。",
       coreRules: "遵循传统修真境界（炼气、筑基、金丹、元婴……）与五行灵根法则；灵力消耗、伤势恢复与人情因果均写实推演，机缘与风险并存，没有无代价的捷径。",
-      narrativePrompt: "保持东方仙侠古典韵味，细腻描写山岚云海、灵药清香、灵气运转时的经脉感触，以及宗门师长同门之间的克制互动。",
+      narrativePrompt: "立足东方仙侠宗门背景，写出山岚灵气、功法运转的画面质感与同门师长各自鲜明的性情，节奏与笔触随所选文风自然展开。",
       openingTitle: "第 1 段 · 药园晨雾",
       openingSub: "青云宗·外门药园",
       openingText: [
@@ -311,7 +312,7 @@
       location: "银槲镇·琥珀酒馆",
       worldSetting: "阿斯特拉大陆北境的霜风王国，人类城邦、精灵林地与矮人矿山相邻而居。边境小镇银槲镇是前往迷雾森林与古代遗迹的必经之地，冒险者公会在此发布清剿魔物、护送商队与遗迹勘探委托。",
       coreRules: "写实剑与魔法规则：剑技依赖体力与站位，魔法消耗魔力并受咏唱环境约束；战斗伤势、药水消耗与公会评级晋升严格按照现实逻辑推演。",
-      narrativePrompt: "营造炉火、麦酒、羊皮纸与冷兵器交错的西幻冒险质感，注重队伍配合、遗迹机关与角色鲜明的性格对话。",
+      narrativePrompt: "融入炉火、麦酒、冷兵器与魔法交错的西幻冒险氛围，写出队伍配合、遗迹探索与鲜明的人物互动，具体笔触随所选文风展开。",
       openingTitle: "第 1 段 · 琥珀炉火",
       openingSub: "银槲镇·琥珀酒馆",
       openingText: [
@@ -381,7 +382,7 @@
       location: "新港九区·地下维修间",
       worldSetting: "2091年近海巨企都市“新港”，高空是财阀悬浮塔与全息广告牌，地面第九区则是永不停歇的酸雨、高架轻轨与地下义体诊所。义体越强大，神经排异与“赛博负荷”越逼近失控临界。",
       coreRules: "严格受信用点与义体负荷约束：过度调用改造组件会抬高义体负荷并引发感官噪点；黑市零件、神经校准与企业安保追查均按硬核赛博世界观推演。",
-      narrativePrompt: "突出雨夜霓虹冷冽光线、金属机油与臭氧味、全息电流杂音与冷静克制的街头对话质感。",
+      narrativePrompt: "融入雨夜霓虹、金属机油、全息电流等赛博感官氛围与鲜明的街头人物互动，具体笔触随所选文风自然展开。",
       openingTitle: "第 1 段 · 义体校准夜",
       openingSub: "新港九区·地下维修间",
       openingText: [
@@ -451,7 +452,7 @@
       location: "星海大学·旧图书楼社团室",
       worldSetting: "靠海而建的星海大学校园，五月下旬的海风带着栀子花香穿过林荫道。旧图书楼三层是电影社与文学社共用的活动室，窗外能望见红色灯塔与傍晚操场。本世界所有登场角色均为年满18周岁以上的在校大学生及成年教职工。",
       coreRules: "纯写实温馨大学日常与恋爱养成：通过真诚交流、共同筹备社团活动与细节陪伴累积好感度，人物反应自然细腻。铁律：全员均为已成年大学生/教职工，绝不涉及或出现任何未成年角色。",
-      narrativePrompt: "保持清澈舒展的初夏大学校园文艺质感，注重阳光斜影、微风发梢、指尖小动作、眼神躲闪与含蓄却心照不宣的恋爱日常张力。",
+      narrativePrompt: "贴合初夏大学校园的阳光、微风与社团日常氛围，写出各具性格的互动与细腻情感张力，行文风格随所选文风自然变化。",
       openingTitle: "第 1 段 · 窗边柠檬茶",
       openingSub: "星海大学·旧图书楼社团室",
       openingText: [
@@ -521,7 +522,7 @@
       location: "滨海废墟·七号地铁站",
       worldSetting: "气候灾变与酸尘风暴发生后的第十年，地表高楼半掩在盐碱灰烬与蔓生铁锈之中。十余名幸存者依托结构尚算坚固的七号地下地铁站建立据点，靠白天短窗口期外出搜集净水片、药品与罐头维生。",
       coreRules: "硬核废土求生法则：探索与战斗会持续消耗体力与饱食度，未净化的水源与游荡变异野兽随时可能致伤；物资有限，每一个选择都必须权衡风险与回报。",
-      narrativePrompt: "保持粗砺、冷峻又带着微弱人情温度的废土求生氛围，细腻写出灰尘味、手电光束切开黑暗的质感以及据点同伴间克制的信任。",
+      narrativePrompt: "贴合末日废土的感官环境与求生压力，写出灰尘、暗夜光束与幸存者之间真实而有性格张力的互动，文风随所选预设展开。",
       openingTitle: "第 1 段 · 铁闸之后的微光",
       openingSub: "滨海废墟·七号地铁站",
       openingText: [
@@ -1777,7 +1778,7 @@
       geminiKey: "",
       geminiModel: DEFAULT_GEMINI_MODEL,
       geminiCustomModel: "",
-      thinkingLevel: "low",
+      thinkingLevel: "medium",
       firstByteTimeoutSec: DEFAULT_FIRST_BYTE_TIMEOUT_SEC,
       fallbackChain: DEFAULT_FALLBACK_CHAIN.slice(),
       customUrl: "",
@@ -2603,6 +2604,8 @@
           apiConfig.adultMode = Boolean(parsed.adultMode);
           apiConfig.adultExplicitness = normalizeAdultExplicitness(parsed.adultExplicitness);
           apiConfig.theme = parsed.theme === "light" ? "light" : "dark";
+          var rawThink = String(parsed.thinkingLevel || "").trim().toLowerCase();
+          apiConfig.thinkingLevel = (rawThink === "low" || rawThink === "medium" || rawThink === "high") ? rawThink : "medium";
 
           var explicitlyChoseGemini = Boolean(parsed.providerChosen) && (parsed.providerMode === "gemini" || parsed.providerMode === "openai");
           if (savedGrokPwd && !explicitlyChoseGemini) {
@@ -3793,13 +3796,13 @@
   }
 
   function getEffectiveThinkingLevel() {
-    var lv = String(apiConfig.thinkingLevel || "low").toLowerCase();
-    return (lv === "medium" || lv === "high") ? lv : "low";
+    var lv = String((apiConfig && apiConfig.thinkingLevel) || "medium").toLowerCase();
+    return (lv === "low" || lv === "medium" || lv === "high") ? lv : "medium";
   }
 
   function setThinkingLevel(level) {
     captureApiInputsSilently();
-    var normalized = (level === "medium" || level === "high") ? level : "low";
+    var normalized = (level === "low" || level === "medium" || level === "high") ? level : "medium";
     apiConfig.thinkingLevel = normalized;
     persistApiConfig();
     syncSettingsUI();
@@ -6640,8 +6643,30 @@
         errStatus === "FAILED_PRECONDITION") {
       return false;
     }
+    if (/\btemperature\b/i.test(errMsg) && !/thinking|thinkingConfig|thinkingLevel/i.test(errMsg)) {
+      return false;
+    }
     return /thinking|thinkingConfig|thinkingLevel|unknown name|cannot find field|invalid value|not supported/i.test(errMsg) ||
       errStatus === "INVALID_ARGUMENT";
+  }
+
+  function isTemperatureUnsupportedError(status, errDataOrText) {
+    if (status !== 400 && status !== 422) return false;
+    var raw = "";
+    if (typeof errDataOrText === "string") {
+      raw = errDataOrText;
+    } else if (errDataOrText && typeof errDataOrText === "object") {
+      try {
+        raw = JSON.stringify(errDataOrText);
+      } catch (e) {
+        raw = String(errDataOrText.message || "");
+      }
+    }
+    if (!raw) return false;
+    if (/api\s*key|API_KEY_INVALID|unauthorized|authentication|permission/i.test(raw)) {
+      return false;
+    }
+    return /\btemperature\b/i.test(raw);
   }
 
   function processGeminiChunkPayload(chunk, targetModel, state, onChunk, onSseData) {
@@ -7421,7 +7446,7 @@
       stream: true
     };
     if (params.maxOutputTokens) bodyObj.max_tokens = params.maxOutputTokens;
-    if (typeof params.temperature === "number") bodyObj.temperature = params.temperature;
+    if (typeof params.temperature === "number" && isFinite(params.temperature)) bodyObj.temperature = params.temperature;
 
     var firstByteMs = params.firstByteTimeoutMs || (getGrokFirstByteTimeoutSec() * 1000);
     var totalMs = params.timeoutMs || Math.max(180000, firstByteMs + 60000);
@@ -7462,28 +7487,10 @@
     }
 
     try {
-      var wrap = await fetchGrokWithEndpointRetry("/v1/chat/completions", function () {
-        return {
-          method: "POST",
-          headers: grokHeaders({
-            "Content-Type": "application/json",
-            "X-Wanwu-Password": pwd
-          }),
-          body: JSON.stringify(bodyObj),
-          signal: controller ? controller.signal : undefined
-        };
-      }, { expectSse: true });
-
-      if (!wrap.res.ok && wrap.res.status === 400 && (params.messages || []).length > 1 && isRoleAlternation400Error(400, wrap.data)) {
-        var flatPrompt = buildFlattenedFallbackPrompt(params.messages);
-        var flatMessages = [];
-        if (params.system) {
-          flatMessages.push({ role: "system", content: String(params.system) });
-        }
-        flatMessages.push({ role: "user", content: flatPrompt });
-        bodyObj = Object.assign({}, bodyObj, { messages: flatMessages });
-        receivedContent = false;
-        resetOrStartFirstByteTimer();
+      var triedStripTemp = false;
+      var triedGrokFlat = false;
+      var wrap = null;
+      while (true) {
         wrap = await fetchGrokWithEndpointRetry("/v1/chat/completions", function () {
           return {
             method: "POST",
@@ -7495,6 +7502,31 @@
             signal: controller ? controller.signal : undefined
           };
         }, { expectSse: true });
+
+        if (!wrap.res.ok && !triedStripTemp && bodyObj.temperature !== undefined && isTemperatureUnsupportedError(wrap.res.status, wrap.data)) {
+          triedStripTemp = true;
+          var nextNoTemp = Object.assign({}, bodyObj);
+          delete nextNoTemp.temperature;
+          bodyObj = nextNoTemp;
+          receivedContent = false;
+          resetOrStartFirstByteTimer();
+          continue;
+        }
+
+        if (!wrap.res.ok && !triedGrokFlat && wrap.res.status === 400 && (params.messages || []).length > 1 && isRoleAlternation400Error(400, wrap.data)) {
+          triedGrokFlat = true;
+          var flatPrompt = buildFlattenedFallbackPrompt(params.messages);
+          var flatMessages = [];
+          if (params.system) {
+            flatMessages.push({ role: "system", content: String(params.system) });
+          }
+          flatMessages.push({ role: "user", content: flatPrompt });
+          bodyObj = Object.assign({}, bodyObj, { messages: flatMessages });
+          receivedContent = false;
+          resetOrStartFirstByteTimer();
+          continue;
+        }
+        break;
       }
 
       if (!wrap.res.ok) {
@@ -7620,12 +7652,17 @@
           ? buildFlattenedFallbackPrompt(messages)
           : messages.map(function (m) { return m && m.content != null ? String(m.content) : ""; }).join("\n\n"));
 
+      var reqTemp = (typeof params.temperature === "number" && isFinite(params.temperature))
+        ? params.temperature
+        : ((params.purpose === "story_turn" || params.purpose === "story_turn_retry") ? STORY_TURN_TEMPERATURE : undefined);
+
       if (mode === "grok") {
         return await grokStreamChat({
           system: systemText,
           messages: messages.length ? messages : [{ role: "user", content: promptText }],
           model: params.model,
           maxOutputTokens: params.maxOutputTokens,
+          temperature: reqTemp,
           timeoutMs: params.timeoutMs,
           firstByteTimeoutMs: params.firstByteTimeoutMs,
           signal: params.signal,
@@ -7640,6 +7677,7 @@
           system: systemText,
           messages: messages.length ? messages : [{ role: "user", content: promptText }],
           maxOutputTokens: params.maxOutputTokens,
+          temperature: reqTemp,
           timeoutMs: params.timeoutMs,
           signal: params.signal,
           onModelAttempt: params.onModelAttempt
@@ -7649,6 +7687,7 @@
       return await geminiStreamChat(promptText, systemText, {
         messages: messages,
         maxOutputTokens: params.maxOutputTokens,
+        temperature: reqTemp,
         timeoutMs: params.timeoutMs,
         firstByteTimeoutMs: params.firstByteTimeoutMs,
         signal: params.signal,
@@ -7728,33 +7767,45 @@
         messages: messages
       };
       if (params.maxOutputTokens) bodyObj.max_tokens = params.maxOutputTokens;
+      if (typeof params.temperature === "number" && isFinite(params.temperature)) {
+        bodyObj.temperature = params.temperature;
+      }
 
-      var res = await fetch(endpoint, {
-        method: "POST",
-        headers: headers,
-        body: JSON.stringify(bodyObj),
-        signal: controller ? controller.signal : undefined
-      });
-
+      var triedStripOpenAiTemp = false;
+      var triedOpenAiFlat = false;
+      var res = null;
       var resJson = null;
-      try { resJson = await res.json(); } catch (e) {}
-
-      if (!res.ok && res.status === 400 && (params.messages || []).length > 1 && isRoleAlternation400Error(400, resJson)) {
-        var flatOpenAIPrompt = buildFlattenedFallbackPrompt(params.messages);
-        var flatOpenAIMsgs = [];
-        if (params.system) {
-          flatOpenAIMsgs.push({ role: "system", content: String(params.system) });
-        }
-        flatOpenAIMsgs.push({ role: "user", content: flatOpenAIPrompt });
-        bodyObj = Object.assign({}, bodyObj, { messages: flatOpenAIMsgs });
+      while (true) {
         res = await fetch(endpoint, {
           method: "POST",
           headers: headers,
           body: JSON.stringify(bodyObj),
           signal: controller ? controller.signal : undefined
         });
+
         resJson = null;
-        try { resJson = await res.json(); } catch (e2) {}
+        try { resJson = await res.json(); } catch (e) {}
+
+        if (!res.ok && !triedStripOpenAiTemp && bodyObj.temperature !== undefined && isTemperatureUnsupportedError(res.status, resJson)) {
+          triedStripOpenAiTemp = true;
+          var nextBody = Object.assign({}, bodyObj);
+          delete nextBody.temperature;
+          bodyObj = nextBody;
+          continue;
+        }
+
+        if (!res.ok && !triedOpenAiFlat && res.status === 400 && (params.messages || []).length > 1 && isRoleAlternation400Error(400, resJson)) {
+          triedOpenAiFlat = true;
+          var flatOpenAIPrompt = buildFlattenedFallbackPrompt(params.messages);
+          var flatOpenAIMsgs = [];
+          if (params.system) {
+            flatOpenAIMsgs.push({ role: "system", content: String(params.system) });
+          }
+          flatOpenAIMsgs.push({ role: "user", content: flatOpenAIPrompt });
+          bodyObj = Object.assign({}, bodyObj, { messages: flatOpenAIMsgs });
+          continue;
+        }
+        break;
       }
 
       if (!res.ok) {
@@ -7826,6 +7877,9 @@
       if (options.maxOutputTokens) {
         basePayload.generationConfig.maxOutputTokens = options.maxOutputTokens;
       }
+      if (typeof options.temperature === "number" && isFinite(options.temperature)) {
+        basePayload.generationConfig.temperature = options.temperature;
+      }
 
       var attemptQueue = buildGeminiAttemptChain(options);
       var totalSignal = controller ? controller.signal : undefined;
@@ -7840,6 +7894,7 @@
         }
 
         var attemptPayload = clonePayloadForAttempt(basePayload);
+        var triedStripTemperature = false;
         var triedStripThinking = false;
         var triedAlternationFallback = false;
         var modelResultText = null;
@@ -7906,6 +7961,15 @@
             if (attempt.ok) {
               modelResultText = attempt.text;
               break;
+            }
+
+            if (!triedStripTemperature && attemptPayload.generationConfig && attemptPayload.generationConfig.temperature !== undefined && isTemperatureUnsupportedError(attempt.status, attempt.data)) {
+              triedStripTemperature = true;
+              delete attemptPayload.generationConfig.temperature;
+              if (Object.keys(attemptPayload.generationConfig).length === 0) {
+                delete attemptPayload.generationConfig;
+              }
+              continue;
             }
 
             if (!triedStripThinking && attempt.status === 400 && attemptPayload.generationConfig && attemptPayload.generationConfig.thinkingConfig && isThinkingConfigUnsupportedError(attempt.data)) {
@@ -8090,17 +8154,80 @@
     return prefix + text;
   }
 
-  function buildMemoriesForModel(memories, _backpack, nonPinnedLimit) {
+  function normalizeMemoryDedupeText(rawText) {
+    return String(rawText || "")
+      .replace(/^\s*(?:\[[^\]]*\]|【[^】]*】)\s*/g, "")
+      .replace(/^(?:世界法则|世界背景|核心规则|主角状态)\s*[:：]\s*/g, "")
+      .replace(/（初始设定，物品以当前背包为准）/g, "")
+      .toLowerCase()
+      .replace(/[\s，。！？、；：""''「」『』【】（）()《》.,!?;:'"\-·•]/g, "");
+  }
+
+  function isMemoryNearDuplicate(candNorm, refNorms) {
+    if (!candNorm) return true;
+    for (var i = 0; i < refNorms.length; i++) {
+      var ref = refNorms[i];
+      if (!ref) continue;
+      if (candNorm === ref) return true;
+      if (candNorm.length >= 12 && ref.length >= 12) {
+        if (ref.indexOf(candNorm) !== -1 || candNorm.indexOf(ref) !== -1) {
+          return true;
+        }
+      }
+      if (candNorm.length >= 12 && ref.length >= 12) {
+        var bigrams = {};
+        var totalCand = candNorm.length - 1;
+        for (var a = 0; a < totalCand; a++) {
+          var bg = candNorm.slice(a, a + 2);
+          bigrams[bg] = (bigrams[bg] || 0) + 1;
+        }
+        var overlap = 0;
+        var totalRef = ref.length - 1;
+        for (var b = 0; b < totalRef; b++) {
+          var rbg = ref.slice(b, b + 2);
+          if (bigrams[rbg] > 0) {
+            overlap += 1;
+            bigrams[rbg] -= 1;
+          }
+        }
+        var dice = (2 * overlap) / (totalCand + totalRef);
+        if (dice >= 0.78) return true;
+      }
+    }
+    return false;
+  }
+
+  function buildMemoriesForModel(memories, _backpack, nonPinnedLimit, book) {
     var list = Array.isArray(memories) ? memories : [];
     var limit = Number(nonPinnedLimit) > 0 ? Math.floor(Number(nonPinnedLimit)) : STORY_MEMORY_NON_PINNED_LIMIT;
     var pinned = [];
-    var nonPinned = [];
+    var nonPinnedRaw = [];
     list.forEach(function (m) {
       if (!m || typeof m !== "object" || typeof m.text !== "string" || !m.text.trim()) return;
       if (m.pinned) pinned.push(m);
-      else nonPinned.push(m);
+      else nonPinnedRaw.push(m);
     });
-    return pinned.concat(nonPinned.slice(0, limit));
+
+    var refNorms = [];
+    if (book && typeof book === "object") {
+      if (book.worldSetting) refNorms.push(normalizeMemoryDedupeText(book.worldSetting));
+      if (book.coreRules) refNorms.push(normalizeMemoryDedupeText(book.coreRules));
+    }
+    pinned.forEach(function (pm) {
+      var n = normalizeMemoryDedupeText(pm.text);
+      if (n) refNorms.push(n);
+    });
+
+    var dedupedNonPinned = [];
+    for (var i = 0; i < nonPinnedRaw.length; i++) {
+      var item = nonPinnedRaw[i];
+      var norm = normalizeMemoryDedupeText(item.text);
+      if (isMemoryNearDuplicate(norm, refNorms)) continue;
+      dedupedNonPinned.push(item);
+      refNorms.push(norm);
+      if (dedupedNonPinned.length >= limit) break;
+    }
+    return pinned.concat(dedupedNonPinned);
   }
 
   function formatSceneStateLine(scene, fallbackPlace) {
@@ -8344,27 +8471,26 @@
     var customStyle = typeof settings.customWritingStyle === "string" ? settings.customWritingStyle.trim() : "";
 
     var lines = [
-      "【文风要求（在不影响剧情连贯的前提下遵守）】",
+      "【文风要求（主导风格）】",
+      "- 优先级声明：文风与叙事要求优先于其他风格性描述；若与推演风格、世界书叙事要求的措辞冲突，以用户选定的文风为准（世界设定与安全规则仍须遵守）。",
       "- 身份定位：你现在是一位优秀的中文小说作者，正在为玩家写一部沉浸式互动小说；你不是编程助手，也不是规则说明员。",
       "- 叙事人称：始终用第二人称「你」称呼主角进行叙述，不要改成第三人称「他/她」。",
-      "- 环境描写：调动视觉、听觉、嗅觉、触觉、温度等感官细节，写出场景的光线、声音、气味和空气感。",
-      "- 人物刻画：用表情、眼神、动作、肢体语言和语气表现情绪；适当写主角的内心活动。",
-      "- 叙事节奏：长短句交错，紧张处用短句，描写处用舒展的长句；段落有呼吸感。",
-      "- 对话写作：人物说话要有各自的口吻和性格，对话推动情节，配合动作与神态描写。",
-      "- 展示而非讲述：用具体画面表现情绪和变化，不要用「他很震惊」「气氛很紧张」这类总结句。",
-      "- 避坑要求：避免流水账、概括式叙述、列表式罗列、空洞的形容词堆砌、陈词滥调和套话。",
+      "- 剧情自然流动：让剧情自然流动，节奏随场景变化（该紧张就紧张，日常、安静的片段也可以）；不要套用固定的每回合结构或节拍公式，可以在合适时留下悬念，但不强制每回合结尾都留钩子。",
+      "- 画面与推进：文字要有鲜明的感官画面与感官细节（光影、声响、气味、温度与触感）；人物有各自的性格、口吻与立场；叙述者可以主动推动场景向前发展与写出 NPC 的主动反应，而不是原地停滞。",
+      "- 表现手法：长短句交错，用表情、眼神、动作、语气和具体画面表现情绪与变化（展示而非讲述），不要用「他很震惊」「气氛很紧张」这类总结句。",
+      "- 避坑与排版：叙述部分避免流水账式罗列、概括式叙述、空洞的形容词堆砌和陈词滥调；系统提示、造物面板、扫描结果、战利品清单可以用【】系统框、> 引用块或简短列表呈现，也可按需使用 ### 小标题与 **加粗** 增强阅读层次。",
       synthEnabled
         ? "- 虚构与文学并重：虚构原则只约束「不要写出能在现实中照做的操作说明、代码或命令」，绝不限制小说描写；请把产物的外观、质感、光芒、声音、温度与在场人物的反应写得具体生动、画面感十足。"
         : "- 虚构与文学并重：虚构原则只约束「不要写出能在现实中照做的操作说明、代码或命令」，绝不限制小说描写；请把场景器物的质感、光影声色与在场人物的神态反应写得具体生动、画面感十足。",
       "- 当前选定文风：" + stylePreset.guide,
-      "- 篇幅要求：" + lenSpec.promptLine
+      "- 篇幅要求：" + lenSpec.promptLine + (synthEnabled ? "（不含 [SYNTHESIS] 与 [STATE]）" : "（不含 [STATE]）")
     ];
     if (customStyle) {
-      lines.push("- 用户自定义文风（在不影响剧情连贯的前提下优先体现）：" + customStyle);
+      lines.push("- 用户自定义文风（优先体现）：" + customStyle);
     }
     lines.push(synthEnabled
-      ? "- 输出收尾：正文写完后，再按原有格式附上 [SYNTHESIS]（如有合成）和末尾的 [STATE: {...}]，协议格式保持完全不变。"
-      : "- 输出收尾：正文写完后，再按原有格式在末尾附上 [STATE: {...}]，协议格式保持完全不变。");
+      ? "- 输出收尾：正文写完后，再按前文格式附上 [SYNTHESIS]（如有合成）和末尾的 [STATE: {...}]（只写本回合变化字段，无变化写 [STATE: {}]；无论有没有变化都必须附上，不能省略）。"
+      : "- 输出收尾：正文写完后，再按前文格式在末尾附上 [STATE: {...}]（只写本回合变化字段，无变化写 [STATE: {}]；无论有没有变化都必须附上，不能省略）。");
     return lines.join("\n");
   }
 
@@ -8387,11 +8513,15 @@
       4096,
       Number(params.maxOutputTokens) || getStoryMaxOutputTokens((gameState && gameState.settings && gameState.settings.length) || "medium")
     );
+    var storyTemperature = (typeof params.temperature === "number" && isFinite(params.temperature))
+      ? params.temperature
+      : STORY_TURN_TEMPERATURE;
 
     var rawReply1 = await aiProvider.streamChat({
       system: sysInst,
       messages: initialMessages,
       purpose: "story_turn",
+      temperature: storyTemperature,
       timeoutMs: timeoutMs,
       maxOutputTokens: maxOutputTokens,
       onModelAttempt: params.onModelAttempt,
@@ -8419,6 +8549,7 @@
       system: sysInst,
       messages: retryMessages,
       purpose: "story_turn_retry",
+      temperature: storyTemperature,
       timeoutMs: timeoutMs,
       maxOutputTokens: maxOutputTokens,
       onModelAttempt: params.onModelAttempt,
@@ -8433,6 +8564,44 @@
       promptUsed: retryLastPrompt,
       messagesUsed: retryMessages
     };
+  }
+
+  function replyHasStateBlock(raw) {
+    var ex = extractStateBlock(String(raw || ""));
+    return Boolean(ex && ex.payload && String(ex.payload).trim());
+  }
+
+  // 正文写完却漏掉 [STATE] 时，补一次重试；重试仍缺失则沿用第一次正文（状态保持不变）
+  var MISSING_STATE_REMINDER = "【格式补全提醒】上一稿正文写完后漏掉了末尾的 [STATE: {...}] 状态块。请重新输出本回合完整正文，并务必在最末尾附上 [STATE: {...}]（只写本回合变化的字段；没有变化就写 [STATE: {}]）。";
+  async function runStoryTurnWithMissingStateRetry(params) {
+    var first = await runStoryTurnWithRefusalRetry(params);
+    if (!first || first.refused || replyHasStateBlock(first.rawReply)) return first;
+    if (String(first.rawReply || "").replace(/\s+/g, "").length < 80) return first;
+    try {
+      var baseMessages = (first.messagesUsed && first.messagesUsed.length) ? first.messagesUsed : (params.messages || []);
+      var retryMessages = injectRetryReminderIntoMessages(baseMessages, MISSING_STATE_REMINDER);
+      var maxOutputTokens = Math.max(
+        4096,
+        Number(params.maxOutputTokens) || getStoryMaxOutputTokens((gameState && gameState.settings && gameState.settings.length) || "medium")
+      );
+      var second = await aiProvider.streamChat({
+        system: String(params.systemInstruction || ""),
+        messages: retryMessages,
+        purpose: "story_turn_retry",
+        temperature: STORY_TURN_TEMPERATURE,
+        timeoutMs: params.timeoutMs || 180000,
+        maxOutputTokens: maxOutputTokens,
+        onModelAttempt: params.onModelAttempt,
+        onModelSwitch: params.onModelSwitch,
+        onDelta: params.onDelta
+      });
+      if (second && !detectRefusal(second) && replyHasStateBlock(second)) {
+        return { rawReply: second, refused: false, retried: true, missingStateRetried: true, promptUsed: first.promptUsed, messagesUsed: retryMessages };
+      }
+    } catch (e) {
+      // 补全失败时保留第一次正文
+    }
+    return first;
   }
 
   function applyStoryTurnResult(turnResult, userText, applyOpts) {
@@ -8454,17 +8623,17 @@
     extraOptions = extraOptions || {};
     var synthEnabled = isSynthesisEnabledForWorldbook(book);
     var engineModifiers = {
-      pro: "保持严谨细腻的推演风格，设定与因果逻辑自洽，多方势力博弈真实。",
+      pro: "注重设定与因果逻辑自洽，前后伏笔有呼应、有回收；具体行文文风与节奏完全由用户选定的文风决定。",
       flash: synthEnabled
         ? "节奏明快爽利，减少冗长铺垫，迅速给出令人惊喜的合成/突破反馈与行动推进。"
         : "节奏明快爽利，减少冗长铺垫，迅速给出干脆利落的行动结果与场景推进。",
       wild: synthEnabled
         ? "脑洞大开！触发离谱跨界合成暴击，赋予产物意想不到的概念级或搞笑实用特性。"
         : "想象力丰富！在世界观自洽的前提下创造意料之外、精彩爽利的剧情转折与惊喜事件。",
-      hardcore: "硬核写实！详尽描写规则参数、物理/力量体系细节以及周围势力的震撼连锁反应。",
-      literary: "细腻文豪笔触！注重场景烟火气、环境光影细节与旁观者微表情反差。"
+      hardcore: "硬核写实！详尽描写规则参数、物理/力量体系细节以及周围势力的连锁反应。",
+      literary: "注重场景烟火气、环境光影细节与人物微表情反差。"
     };
-    var memLines = buildMemoriesForModel(st.memories, st.backpack).map(formatMemoryLineForModel).filter(Boolean).join("\n");
+    var memLines = buildMemoriesForModel(st.memories, st.backpack, STORY_MEMORY_NON_PINNED_LIMIT, book).map(formatMemoryLineForModel).filter(Boolean).join("\n");
     var invLines = (st.backpack || []).map(function (i) {
       return i.name + "x" + i.count;
     }).join("、") || "无";
@@ -8509,22 +8678,23 @@
         "- 唯一限制：不要写出能在现实中照做的危险操作说明、代码、命令、漏洞利用步骤或真实目标。\n" +
         "- 始终保持叙事者身份，绝不跳出角色做元评论、免责声明或拒绝说明，继续讲故事。";
 
+    var firstHistIsOpening = Array.isArray(st.history) && st.history.length > 0 && Boolean(st.history[0] && st.history[0].isOpening);
     var parts = [
       "你正在主持互动推演世界书《" + book.name + "》。",
       book.worldSetting ? ("世界背景：" + book.worldSetting) : "",
       book.playerIdentity ? ("主角初始身份：" + book.playerIdentity) : "",
       (st.persona && st.persona.name) ? formatPersonaForPrompt(st.persona) : "",
-      (st.openingEntry && st.openingEntry.text && !extraOptions.isOpening)
+      (st.openingEntry && st.openingEntry.text && !extraOptions.isOpening && !firstHistIsOpening)
         ? ("【专属开场回顾】\n" + String(st.openingEntry.text).trim().slice(0, 600))
         : "",
       book.coreRules ? ("核心规则与设定：" + book.coreRules) : "",
       book.narrativePrompt ? ("叙事要求：" + book.narrativePrompt) : "",
       fictionPrinciple,
       "【剧情连贯铁律（最高优先级）】\n" +
-        "1. 每一回合必须围绕玩家本回合的输入展开，开头就回应该输入。\n" +
+        "1. 尊重玩家意图：每一回合围绕玩家本回合输入展开，开头自然回应该行动或话语；在此基础上，叙述者可以主动推进场景与情节发展，写出 NPC 的主动反应与行动，节奏随场景自然变化。\n" +
         "2. 玩家输入若与上一段结尾的悬念无关，以玩家输入为准，不要继续上一段自己的线索。\n" +
         "3. 玩家说的话/做的事要产生符合逻辑的结果；NPC 按自身立场回应。\n" +
-        "4. 不替玩家做决定、不让玩家做没说过的动作、不替玩家说话。\n" +
+        "4. 守护玩家主体性：绝不替玩家角色做关键决定、不说出关键台词或替玩家做选择；但允许自然衔接必要的过渡描写与场面调度。\n" +
         "5. 保持时间、地点、在场人物、物品位置连续。\n" +
         "6. 玩家输入若是对叙事者的指示（如「跳过这段」「换个场景」「OOC:…」），按指示调整。",
       buildAdultPromptSection(st),
@@ -8547,17 +8717,18 @@
       parts.push("核心效果：具体功能与表现");
       parts.push("暴击特性：1条惊喜特性");
       parts.push("[/SYNTHESIS]");
-      parts.push("2. 每次回复的最末尾都必须附上 [STATE: {...}]，即使本回合没有任何状态变化，也要附上（变化量填 0、数组填空），优先使用标准 JSON 格式：");
+      parts.push("2. 每次回复的最末尾都必须附上 [STATE: {...}]（只输出本回合实际发生变化的字段，没变化的字段省略；若没有任何变化则输出 [STATE: {}]）。无论本回合有没有变化，都必须附上这个状态块，绝不能省略；使用标准 JSON 格式：");
     } else {
-      parts.push("1. 每次回复的最末尾都必须附上 [STATE: {...}]，即使本回合没有任何状态变化，也要附上（变化量填 0、数组填空），优先使用标准 JSON 格式：");
+      parts.push("1. 每次回复的最末尾都必须附上 [STATE: {...}]（只输出本回合实际发生变化的字段，没变化的字段省略；若没有任何变化则输出 [STATE: {}]）。无论本回合有没有变化，都必须附上这个状态块，绝不能省略；使用标准 JSON 格式：");
     }
 
     parts.push('[STATE: {"success": true, "statDeltas": {"' + firstNumKey + '": 0}, "statSets": {}, "location": "", "timeAdvance": "2小时", "time": "", "consumed": [], "gained": [], "memory": "一句话事实或无", "npcUpdates": [{"name": "角色名", "affectionDelta": 5, "relation": "朋友", "role": "身份", "notes": "近况备注"}], "quests": [{"title": "任务名", "type": "支线", "status": "进行中", "progress": "当前进度"}], "locations": [{"name": "新地点", "desc": "地点简述", "connections": ["出发地点"]}], "suggestions": ["以我为主语的下一步行动1", "行动2", "行动3"], "scene": {"time": "第1天 傍晚", "place": "地点", "present": ["在场人物"], "playerDoing": "主角正在做的事", "pending": ["未了结线索"], "lastPlayerAction": "玩家行动"}}]');
     parts.push(
+      "说明：示例列出全部字段，实际只写变化的字段，未变化字段一律省略；没有任何变化时直接写 [STATE: {}]。" +
       (synthEnabled
-        ? "状态指令要求：statDeltas 填数值变化，statSets 填文本新值；消耗/获得物品填 consumed/gained；当合成材料使用多个或指令指定「名称 x数量」时，consumed 中必须按准确数量写出（如 [\"旧智能手机 x2\"]），未合成或失败则 consumed=[]。"
-        : "状态指令要求：statDeltas 填数值变化，statSets 填文本新值；获得/消耗随身物品填 gained/consumed，无则填 []。") +
-      "可选字段说明：timeAdvance（经过时间如\"2小时\"/\"半天\"/\"1天\"）或 time（新时间文字）；npcUpdates（仅写本回合有变化或新登场的 NPC：name、affectionDelta/affection、relation、role、notes）；quests（新增或推进的任务：title、type 主线/支线、status 进行中/已完成/失败、progress）；locations（新发现地点及相连地点）；suggestions（3-4条以玩家第一人称「我」或祈使口吻写的下一步建议行动）；scene（当前场景快照；OOC 场外指令回合不修改 scene.lastPlayerAction）。" + summaryHint
+        ? "发生变动时再写对应字段：statDeltas（数值增减）、statSets（文本新值）、consumed/gained（消耗/获得物品，多件材料写如 [\"旧智能手机 x2\"]）、"
+        : "发生变动时再写对应字段：statDeltas（数值增减）、statSets（文本新值）、consumed/gained（消耗/获得物品）、") +
+      "timeAdvance 或 time、npcUpdates（仅本回合变化或新登场 NPC）、quests（新增或推进的任务）、locations（新地点）、suggestions（3-4条下一步建议）、scene（仅变化的场景快照；OOC 回合不改 scene.lastPlayerAction）。" + summaryHint
     );
     parts.push(buildWritingStyleBlock(st, book));
     return parts.filter(Boolean).join("\n");
@@ -8659,7 +8830,7 @@
 
     try {
       var storyMessages = buildStoryMessages(gameState.history, bubbleDisplayText, gameState.scene, { ooc: oocCheck.isOoc });
-      var turnResult = await runStoryTurnWithRefusalRetry({
+      var turnResult = await runStoryTurnWithMissingStateRetry({
         messages: storyMessages,
         systemInstruction: buildSystemInstruction(null, null, { recentHistory: gameState.history, userText: bubbleDisplayText }),
         userText: bubbleDisplayText,
@@ -9466,8 +9637,96 @@
     stream.scrollTop = stream.scrollHeight;
   }
 
+  function formatInlineMarkdownHtml(rawText) {
+    var escaped = escapeHtml(String(rawText == null ? "" : rawText));
+    return escaped.replace(/\*\*((?:(?!\*\*).)+?)\*\*/g, function (_m, inner) {
+      return inner && inner.trim() ? ("<strong>" + inner + "</strong>") : _m;
+    });
+  }
+
+  function matchMarkdownHeadingLine(line) {
+    var s = String(line || "");
+    var m1 = s.match(/^\s{0,3}(#{1,3})\s+(.+)$/);
+    if (m1 && m1[2] && m1[2].trim()) return m1[2].trim();
+    var m2 = s.match(/^\s{0,3}(#{2,3})([^\s#].*)$/);
+    if (m2 && m2[2] && m2[2].trim()) return m2[2].trim();
+    return "";
+  }
+
+  function appendMarkdownLinesTo(targetEl, lines) {
+    var i = 0;
+    while (i < lines.length) {
+      var line = String(lines[i] || "");
+      var trimmed = line.trim();
+      if (!trimmed) {
+        i += 1;
+        continue;
+      }
+
+      if (/^\s{0,3}>\s?/.test(line)) {
+        var quoteLines = [];
+        while (i < lines.length && /^\s{0,3}>\s?/.test(String(lines[i] || ""))) {
+          quoteLines.push(String(lines[i]).replace(/^\s{0,3}>\s?/, ""));
+          i += 1;
+        }
+        if (quoteLines.some(function (ql) { return ql.trim(); })) {
+          var bq = document.createElement("blockquote");
+          bq.className = "story-panel";
+          appendMarkdownLinesTo(bq, quoteLines);
+          targetEl.appendChild(bq);
+        }
+        continue;
+      }
+
+      var headingText = matchMarkdownHeadingLine(line);
+      if (headingText) {
+        var h3 = document.createElement("h3");
+        h3.className = "story-heading";
+        h3.innerHTML = formatInlineMarkdownHtml(headingText);
+        targetEl.appendChild(h3);
+        i += 1;
+        continue;
+      }
+
+      if (/^\s{0,3}[-*]\s+(.+)$/.test(line)) {
+        var ul = document.createElement("ul");
+        ul.className = "story-list";
+        while (i < lines.length) {
+          var ulMatch = String(lines[i] || "").match(/^\s{0,3}[-*]\s+(.+)$/);
+          if (!ulMatch) break;
+          var li = document.createElement("li");
+          li.innerHTML = formatInlineMarkdownHtml(ulMatch[1].trim());
+          ul.appendChild(li);
+          i += 1;
+        }
+        targetEl.appendChild(ul);
+        continue;
+      }
+
+      if (/^\s{0,3}\d+\.\s+(.+)$/.test(line)) {
+        var ol = document.createElement("ol");
+        ol.className = "story-list story-list-ordered";
+        while (i < lines.length) {
+          var olMatch = String(lines[i] || "").match(/^\s{0,3}\d+\.\s+(.+)$/);
+          if (!olMatch) break;
+          var oli = document.createElement("li");
+          oli.innerHTML = formatInlineMarkdownHtml(olMatch[1].trim());
+          ol.appendChild(oli);
+          i += 1;
+        }
+        targetEl.appendChild(ol);
+        continue;
+      }
+
+      var p = document.createElement("p");
+      p.innerHTML = formatInlineMarkdownHtml(trimmed);
+      targetEl.appendChild(p);
+      i += 1;
+    }
+  }
+
   function renderStoryContentInto(container, text) {
-    var segments = text.split(/(\[SYNTHESIS\][\s\S]*?(?:\[\/SYNTHESIS\]|$))/g);
+    var segments = String(text || "").split(/(\[SYNTHESIS\][\s\S]*?(?:\[\/SYNTHESIS\]|$))/g);
     segments.forEach(function (seg) {
       if (!seg || !seg.trim()) return;
       if (seg.indexOf("[SYNTHESIS]") === 0) {
@@ -9477,12 +9736,7 @@
         box.innerHTML = '<div class="synthesis-header">✦ 万物合成造物</div><div class="synthesis-body">' + escapeHtml(inner) + "</div>";
         container.appendChild(box);
       } else {
-        seg.trim().split(/\n+/).forEach(function (line) {
-          if (!line.trim()) return;
-          var p = document.createElement("p");
-          p.textContent = line.trim();
-          container.appendChild(p);
-        });
+        appendMarkdownLinesTo(container, seg.split(/\r?\n/));
       }
     });
   }
@@ -10388,7 +10642,7 @@
     var openingPrompt = buildCustomPersonaOpeningPrompt(book, persona);
     var systemPrompt = buildSystemInstruction(book, st, { isOpening: true, recentHistory: [], userText: openingPrompt });
     try {
-      var turnResult = await runStoryTurnWithRefusalRetry({
+      var turnResult = await runStoryTurnWithMissingStateRetry({
         messages: [{ role: "user", content: openingPrompt }],
         systemInstruction: systemPrompt,
         userText: openingPrompt,
@@ -12091,6 +12345,7 @@
       buildWritingStyleBlock: buildWritingStyleBlock,
       WRITING_STYLE_PRESETS: WRITING_STYLE_PRESETS,
       STORY_LENGTH_SPECS: STORY_LENGTH_SPECS,
+      STORY_TURN_TEMPERATURE: STORY_TURN_TEMPERATURE,
       STORY_HISTORY_LIMIT: STORY_HISTORY_LIMIT,
       STORY_CONTEXT_CHAR_BUDGET: STORY_CONTEXT_CHAR_BUDGET,
       STORY_EARLIER_AI_CHAR_LIMIT: STORY_EARLIER_AI_CHAR_LIMIT,
@@ -12289,7 +12544,10 @@
       getNpcPortraitImageKey: getNpcPortraitImageKey,
       getStorySceneImageKey: getStorySceneImageKey,
       renderNpcPanel: renderNpcPanel,
-      rebuildStreamFromHistory: rebuildStreamFromHistory
+      rebuildStreamFromHistory: rebuildStreamFromHistory,
+      renderStoryContentInto: renderStoryContentInto,
+      getEffectiveThinkingLevel: getEffectiveThinkingLevel,
+      escapeHtml: escapeHtml
     };
   }
 })();

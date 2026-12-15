@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0E1116">
   <title>万物合成 · 世界书库</title>
-  <link rel="stylesheet" href="style.css?v=1.13.1">
+  <link rel="stylesheet" href="style.css?v=1.14.0">
 </head>
 
 <body>
@@ -91,7 +91,7 @@
       </div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.13.1</span>
+        <span id="lobby-version-label">当前版本 v1.14.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </div>
@@ -221,7 +221,7 @@
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.13.1</span>
+        <span id="drawer-version-label">当前版本 v1.14.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </aside>
@@ -433,11 +433,11 @@
         <div id="gemini-source-wrapper" style="display:none;">
           <div class="section-label">🧠 思考深度</div>
           <div class="seg-row" style="margin:6px 0 4px;">
-            <button class="seg-btn active" type="button" id="think-low" onclick="setThinkingLevel('low')">低（更快）</button>
-            <button class="seg-btn" type="button" id="think-medium" onclick="setThinkingLevel('medium')">中</button>
+            <button class="seg-btn" type="button" id="think-low" onclick="setThinkingLevel('low')">低（更快）</button>
+            <button class="seg-btn active" type="button" id="think-medium" onclick="setThinkingLevel('medium')">中</button>
             <button class="seg-btn" type="button" id="think-high" onclick="setThinkingLevel('high')">高</button>
           </div>
-          <p class="helper-text" style="margin-top:4px;margin-bottom:12px;">思考深度越高推理越充分但耗时更长，默认「低」响应最快。</p>
+          <p class="helper-text" style="margin-top:4px;margin-bottom:12px;">思考深度越高推理越充分但耗时更长，默认「中」兼顾文笔质量与响应速度。</p>
 
           <div class="section-label">接口模式</div>
           <div class="seg-row" style="margin-top:4px;">
@@ -589,7 +589,7 @@
         <div id="engine-cards">
           <div class="select-card active" data-engine="pro" onclick="selectEngine('pro', this)">
             <div class="sc-title"><span>全能严谨推演引擎</span><span>默认</span></div>
-            <div class="sc-desc">逻辑推演极其细腻，擅长复杂科技树/修炼原理、多方势力博弈与事件因果。</div>
+            <div class="sc-desc">注重设定与因果逻辑自洽、伏笔呼应；具体文风与节奏由所选文风决定。</div>
           </div>
           <div class="select-card" data-engine="flash" onclick="selectEngine('flash', this)">
             <div class="sc-title"><span>极速灵感流引擎</span><span>高速</span></div>
@@ -623,7 +623,7 @@
           </div>
           <div class="select-card style-card" data-style="web_novel" onclick="selectWritingStyle('web_novel', this)">
             <div class="sc-title"><span>网文爽文</span><span class="style-tag">高燃</span></div>
-            <div class="sc-desc">节奏快、情绪起伏大、强调爽点与旁观者反应，保留具体画面。</div>
+            <div class="sc-desc">爽感鲜明、节奏张弛有度，人物性格突出、画面代入感强。</div>
           </div>
           <div class="select-card style-card" data-style="concise_fast"
             onclick="selectWritingStyle('concise_fast', this)">
@@ -638,10 +638,10 @@
 
         <div class="section-label">📏 单回合剧情篇幅偏好</div>
         <div class="seg-row seg-row-3">
-          <button class="seg-btn" type="button" id="len-short" onclick="setStoryLength('short')">短（350-500字）</button>
+          <button class="seg-btn" type="button" id="len-short" onclick="setStoryLength('short')">短（600-800字）</button>
           <button class="seg-btn active" type="button" id="len-medium"
-            onclick="setStoryLength('medium')">中（600-900字）</button>
-          <button class="seg-btn" type="button" id="len-long" onclick="setStoryLength('long')">长（1000-1400字）</button>
+            onclick="setStoryLength('medium')">中（900-1300字）</button>
+          <button class="seg-btn" type="button" id="len-long" onclick="setStoryLength('long')">长（1500-2200字）</button>
         </div>
 
         <div class="section-label">🎨 界面主题</div>
@@ -954,7 +954,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.13.1"></script>
+  <script src="app.js?v=1.14.0"></script>
 </body>
 
 </html>

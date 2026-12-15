@@ -78,13 +78,13 @@ function extractModelFromUrl(url) {
 async function runAllTests() {
   // 1. 默认配置与版本检查
   (function testDefaultsAndVersion() {
-    assert.strictEqual(app.APP_VERSION, "1.13.1", "APP_VERSION 应为 1.13.1");
+    assert.strictEqual(app.APP_VERSION, "1.14.0", "APP_VERSION 应为 1.14.0");
     assert.strictEqual(app.DEFAULT_GEMINI_MODEL, "gemini-3-flash-preview", "默认模型应为 gemini-3-flash-preview");
     app.clearMemoryStore();
     app.loadApiConfig();
     var cfg = app.getApiConfig();
     assert.strictEqual(cfg.geminiModel, "gemini-3-flash-preview");
-    assert.strictEqual(cfg.thinkingLevel, "low", "默认思考深度应为 low");
+    assert.strictEqual(cfg.thinkingLevel, "medium", "默认思考深度应为 medium");
     assert.strictEqual(cfg.firstByteTimeoutSec, 30, "默认首字节超时应为 30 秒");
     assert.deepStrictEqual(cfg.fallbackChain, ["gemini-3-flash-preview", "gemini-flash-lite-latest"]);
   })();

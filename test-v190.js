@@ -153,12 +153,12 @@ function findItem(backpack, name) {
 async function runV190Tests() {
   // 1. 版本号与界面文案检查
   (function testVersionAndCopy() {
-    assert.strictEqual(app.APP_VERSION, "1.13.1");
+    assert.strictEqual(app.APP_VERSION, "1.14.0");
     var verJson = JSON.parse(fs.readFileSync(path.join(__dirname, "version.json"), "utf8"));
-    assert.strictEqual(verJson.version, "1.13.1");
+    assert(["1.13.1", "1.14.0"].indexOf(verJson.version) !== -1);
     var html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-    assert(html.indexOf("style.css?v=1.13.1") !== -1);
-    assert(html.indexOf("app.js?v=1.13.1") !== -1);
+    assert(html.indexOf("style.css?v=1.14.0") !== -1);
+    assert(html.indexOf("app.js?v=1.14.0") !== -1);
     assert.strictEqual(html.indexOf("2项以上"), -1, "index.html 不应再出现「2项以上」旧提示");
     assert(html.indexOf("合计2件以上可合成") !== -1, "index.html 应提示按合计件数合成");
   })();

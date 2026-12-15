@@ -689,6 +689,124 @@ main {
   margin-bottom: 0;
 }
 
+/* ==================== 剧情卡片内 Markdown 排版（暗色/浅色主题自适应） ==================== */
+.story-card h3.story-heading {
+  margin: 16px 0 10px;
+  padding: 0 0 6px;
+  font-family: var(--font-serif);
+  font-size: var(--text-title);
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--accent-text);
+  border-bottom: 1px dashed var(--border-strong);
+  letter-spacing: 0.02em;
+}
+
+.story-card .card-meta + h3.story-heading,
+.story-card h3.story-heading:first-child {
+  margin-top: 2px;
+}
+
+.story-card strong {
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.story-card blockquote.story-panel {
+  margin: 12px 0;
+  padding: 11px 14px;
+  background: var(--info-bg);
+  border: 1px solid var(--info-border);
+  border-left: 3px solid var(--teal);
+  border-radius: var(--radius-md);
+  color: var(--text-main);
+  font-size: 0.96rem;
+  line-height: 1.7;
+}
+
+.story-card blockquote.story-panel p {
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  line-height: 1.65;
+  margin: 0 0 6px;
+  color: var(--text-main);
+}
+
+.story-card blockquote.story-panel p:last-child {
+  margin-bottom: 0;
+}
+
+.story-card blockquote.story-panel strong {
+  color: var(--info-text);
+}
+
+.story-card blockquote.story-panel h3.story-heading {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  color: var(--info-text);
+  border-bottom-color: var(--info-border);
+  margin: 4px 0 6px;
+}
+
+.story-card ul.story-list,
+.story-card ol.story-list {
+  margin: 8px 0 12px;
+  padding-left: 1.4em;
+  font-family: var(--font-serif);
+  font-size: var(--text-story);
+  line-height: var(--lh-prose);
+  color: var(--text-main);
+}
+
+.story-card blockquote.story-panel ul.story-list,
+.story-card blockquote.story-panel ol.story-list {
+  font-family: var(--font-sans);
+  font-size: 0.94rem;
+  line-height: 1.65;
+  margin: 4px 0;
+}
+
+.story-card ul.story-list li,
+.story-card ol.story-list li {
+  margin-bottom: 4px;
+  overflow-wrap: break-word;
+}
+
+.story-card ul.story-list li:last-child,
+.story-card ol.story-list li:last-child {
+  margin-bottom: 0;
+}
+
+.story-card ul.story-list li::marker,
+.story-card ol.story-list li::marker {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.story-card blockquote.story-panel li::marker {
+  color: var(--info-text);
+}
+
+html[data-theme="light"] .story-card strong {
+  color: #6B3F06;
+}
+
+html[data-theme="light"] .story-card blockquote.story-panel {
+  background: var(--info-bg);
+  border-color: var(--info-border);
+  border-left-color: var(--teal);
+  color: #16332F;
+}
+
+html[data-theme="light"] .story-card blockquote.story-panel p {
+  color: #16332F;
+}
+
+html[data-theme="light"] .story-card blockquote.story-panel strong,
+html[data-theme="light"] .story-card blockquote.story-panel h3.story-heading {
+  color: #0E4D46;
+}
+
 .user-bubble {
   align-self: flex-end;
   max-width: 86%;
