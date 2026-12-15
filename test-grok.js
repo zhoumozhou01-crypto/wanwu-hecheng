@@ -73,7 +73,7 @@ function makeHtmlResponse(status, html) {
 async function runGrokTests() {
   // 1. 默认提供方策略 & Grok 超时默认120/最小90
   (function testProviderDefaultsAndTimeoutBounds() {
-    assert.strictEqual(app.APP_VERSION, "1.13.0");
+    assert.strictEqual(app.APP_VERSION, "1.13.1");
 
     // 1a. 全新用户默认 Grok
     app.clearMemoryStore();

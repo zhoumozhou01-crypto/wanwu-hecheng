@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.13.0";
+  var APP_VERSION = "1.13.1";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var HEADER_COLLAPSED_STORAGE_KEY = "synth_earth_header_collapsed";
   var FULLSCREEN_PREF_STORAGE_KEY = "synth_earth_fullscreen_pref";
@@ -3577,7 +3577,7 @@
     if (grokImgStyleEl) {
       grokImgStyleEl.value = apiConfig.imageStyle === "realistic" ? "realistic" : "anime";
     }
-    // v1.13.0 修复：syncSettingsUI 只把已保存的直连设置显示到输入框，不再把（可能尚未填充的）输入框写回存储，避免刷新后密钥被清空
+    // v1.13.1 修复：syncSettingsUI 只把已保存的直连设置显示到输入框，不再把（可能尚未填充的）输入框写回存储，避免刷新后密钥被清空
     syncImageSettingsUI();
 
     // 接口模式切换按钮（Gemini / OpenAI）
@@ -6794,7 +6794,7 @@
 
   // ==================== Grok 订阅网关提供方 ====================
   function grokHeaders(extra) {
-    return Object.assign({ "X-Pinggy-No-Screen": "1" }, extra || {});
+    return Object.assign({ "X-Pinggy-No-Screen": "1", "ngrok-skip-browser-warning": "1" }, extra || {});
   }
 
   function getResponseHeader(res, name) {
@@ -11055,7 +11055,7 @@
     return imgUrl;
   }
 
-  // ========== v1.13.0：手机直连画图设置、调用与自动回退 ==========
+  // ========== v1.13.1：手机直连画图设置、调用与自动回退 ==========
   var DIRECT_IMAGE_SAFETY_NEG_BASE = "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, loli, shota, child, minor, underage, toddler, young, teen, schoolgirl, schoolboy, non-consensual, rape, forced, unconscious, drugged, real person, celebrity";
   var DIRECT_IMAGE_SAFE_NEG_PREFIX = "nsfw, nude, naked, nipples, explicit, sex, sexual, porn, hentai, erotic, ";
 

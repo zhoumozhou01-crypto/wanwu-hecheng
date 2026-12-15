@@ -159,15 +159,15 @@ async function runV1130Tests() {
 
   // 1. 版本号与 HTML 结构检查
   {
-    assert.strictEqual(app.APP_VERSION, "1.13.0");
+    assert.strictEqual(app.APP_VERSION, "1.13.1");
     var verJson = JSON.parse(fs.readFileSync(path.join(__dirname, "version.json"), "utf8"));
-    assert.strictEqual(verJson.version, "1.13.0");
+    assert.strictEqual(verJson.version, "1.13.1");
     assert(verJson.notes && verJson.notes.indexOf("手机直连") !== -1, "version.json notes 应说明手机直连画图");
 
     var html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-    assert(html.indexOf("style.css?v=1.13.0") !== -1);
-    assert(html.indexOf("app.js?v=1.13.0") !== -1);
-    assert(html.indexOf("当前版本 v1.13.0") !== -1);
+    assert(html.indexOf("style.css?v=1.13.1") !== -1);
+    assert(html.indexOf("app.js?v=1.13.1") !== -1);
+    assert(html.indexOf("当前版本 v1.13.1") !== -1);
     assert(html.indexOf('id="image-settings-panel"') !== -1);
     assert(html.indexOf('id="img-src-gateway"') !== -1);
     assert(html.indexOf('id="img-src-direct"') !== -1);
@@ -582,7 +582,7 @@ async function runV1130Tests() {
     assert(badFmtMsg2.indexOf("返回格式异常") !== -1);
   }
 
-  console.log("ALL V1.13.0 TESTS PASSED!");
+  console.log("ALL V1.13.1 TESTS PASSED!");
 }
 
 runV1130Tests().catch(function (err) {
