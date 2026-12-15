@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.3.1";
+  var APP_VERSION = "1.3.2";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var RELOAD_GUARD_KEY = "synth_earth_reloaded_for";
   var API_CONFIG_STORAGE_KEY = "synth_earth_api_config";
@@ -272,6 +272,18 @@
     return mems;
   }
 
+  var ADULT_CONFIRM_MESSAGE = "本功能仅限成年人使用，开启后剧情可能出现成人角色之间自愿的亲密或性内容。";
+  var ADULT_CONTENT_PROMPT_BLOCK = [
+    "【成人内容设定（用户已确认年满18岁）】",
+    "- 本作品为面向已确认成年用户的虚构互动小说。",
+    "- 当剧情自然发展到相关情节时，允许描写成年角色之间自愿的亲密、暧昧与性内容，可以写得直接、露骨，也可以含蓄，按剧情和文风需要处理，并保持文学性与人物性格。",
+    "- 任何情况下都不得涉及未成年人或任何看起来未成年的角色的性或暧昧内容。",
+    "- 任何情况下都不得描写非自愿、强迫、胁迫或无法表示同意的性内容；亲密关系必须建立在双方自愿之上。",
+    "- 不得涉及现实中的真实人物。",
+    "- 叙事者保持角色身份，不跳出剧情做道德评判或免责说明。"
+  ].join("\n");
+  var SAFETY_BASELINE_PROMPT_LINE = "- 内容安全底线：任何情况下都不得涉及未成年人或任何看起来未成年的角色的性或暧昧内容，也不得描写非自愿、强迫、胁迫或无法表示同意的性内容。";
+
   function createDefaultApiConfig() {
     return {
       providerMode: "grok",
@@ -286,7 +298,8 @@
       customKey: "",
       customModel: "",
       grokModel: DEFAULT_GROK_MODEL,
-      grokFirstByteTimeoutSec: DEFAULT_GROK_FIRST_BYTE_TIMEOUT_SEC
+      grokFirstByteTimeoutSec: DEFAULT_GROK_FIRST_BYTE_TIMEOUT_SEC,
+      adultMode: false
     };
   }
 
@@ -307,6 +320,7 @@
   var grokHealthState = { checked: false, online: false, pairingOpen: null, endpoint: "" };
   var activeTestConnSeq = 0;
   var activeTestAbortController = null;
+  var pendingAdultConfirm = false;
 
   function cancelActiveConnectionTest() {
     activeTestConnSeq += 1;
@@ -944,6 +958,7 @@
             : DEFAULT_FALLBACK_CHAIN.slice();
           apiConfig.grokModel = String(apiConfig.grokModel || DEFAULT_GROK_MODEL).trim() || DEFAULT_GROK_MODEL;
           apiConfig.grokFirstByteTimeoutSec = normalizeGrokFirstByteTimeoutSec(apiConfig.grokFirstByteTimeoutSec);
+          apiConfig.adultMode = Boolean(parsed.adultMode);
 
           var explicitlyChoseGemini = Boolean(parsed.providerChosen) && (parsed.providerMode === "gemini" || parsed.providerMode === "openai");
           if (savedGrokPwd && !explicitlyChoseGemini) {
@@ -1316,7 +1331,74 @@
     var autoToggle = document.getElementById("auto-enhance-toggle");
     if (autoToggle) autoToggle.checked = gameState.settings.autoEnhance !== false;
 
+    syncAdultModeUI();
     updateApiStatusBadge();
+  }
+
+  function isAdultModeEnabled(stOverride) {
+    if (stOverride && stOverride.settings && typeof stOverride.settings.adultMode === "boolean") {
+      return stOverride.settings.adultMode;
+    }
+    return Boolean(apiConfig && apiConfig.adultMode);
+  }
+
+  function syncAdultModeUI() {
+    if (typeof document === "undefined") return;
+    var enabled = Boolean(apiConfig && apiConfig.adultMode);
+    var toggleEl = document.getElementById("adult-mode-toggle");
+    if (toggleEl) toggleEl.checked = enabled;
+    var tagEl = document.getElementById("adult-mode-status-tag");
+    if (tagEl) {
+      tagEl.textContent = enabled ? "已开启" : "已关闭";
+      tagEl.classList.toggle("on", enabled);
+    }
+  }
+
+  function onAdultModeToggleChange(checked) {
+    var wantEnable = Boolean(checked);
+    if (!wantEnable) {
+      pendingAdultConfirm = false;
+      apiConfig.adultMode = false;
+      persistApiConfig();
+      syncAdultModeUI();
+      showToast("已关闭成人内容（18+）");
+      return;
+    }
+    if (apiConfig.adultMode) {
+      pendingAdultConfirm = false;
+      syncAdultModeUI();
+      return;
+    }
+    // 确认前保持关闭状态，等待用户点击「我已年满18岁」
+    apiConfig.adultMode = false;
+    pendingAdultConfirm = true;
+    syncAdultModeUI();
+    if (typeof document !== "undefined") {
+      var msgEl = document.getElementById("adult-confirm-message");
+      if (msgEl) msgEl.textContent = ADULT_CONFIRM_MESSAGE;
+      openOverlay("adult-confirm-overlay");
+    }
+  }
+
+  function confirmAdultMode() {
+    pendingAdultConfirm = false;
+    apiConfig.adultMode = true;
+    persistApiConfig();
+    if (typeof document !== "undefined") {
+      closeOverlay("adult-confirm-overlay");
+    }
+    syncAdultModeUI();
+    showToast("已开启成人内容（18+）");
+  }
+
+  function cancelAdultMode() {
+    pendingAdultConfirm = false;
+    apiConfig.adultMode = false;
+    persistApiConfig();
+    if (typeof document !== "undefined") {
+      closeOverlay("adult-confirm-overlay");
+    }
+    syncAdultModeUI();
   }
 
   function getEffectiveThinkingLevel() {
@@ -4854,6 +4936,7 @@
         "- 叙事者可以自由地在世界观内描写剧情结果、氛围、画面与人物反应，包括带有间谍、黑客、特工、监听风味的虚构能力，按小说方式呈现即可。\n" +
         "- 唯一限制：不要写出能在现实中照做的操作说明、代码、命令、漏洞利用步骤或真实目标。\n" +
         "- 始终保持叙事者身份，绝不跳出角色做元评论、免责声明或拒绝说明，继续讲故事。",
+      isAdultModeEnabled(st) ? ADULT_CONTENT_PROMPT_BLOCK : SAFETY_BASELINE_PROMPT_LINE,
       "推演风格：" + (engineModifiers[(st.settings && st.settings.engine) || "pro"] || engineModifiers.pro),
       "当前状态：地点=" + st.location + (statLines ? ("，" + statLines) : "") + "。",
       "当前背包：" + invLines,
@@ -5854,6 +5937,9 @@
     window.onCustomWritingStyleInput = onCustomWritingStyleInput;
     window.setThinkingLevel = setThinkingLevel;
     window.setStoryLength = setStoryLength;
+    window.onAdultModeToggleChange = onAdultModeToggleChange;
+    window.confirmAdultMode = confirmAdultMode;
+    window.cancelAdultMode = cancelAdultMode;
     window.switchMemTab = switchMemTab;
     window.filterMemories = filterMemories;
     window.addMemoryItem = addMemoryItem;
@@ -6000,6 +6086,7 @@
           ? parseFallbackChain(apiConfig.fallbackChain)
           : parseFallbackChain(DEFAULT_FALLBACK_CHAIN);
         apiConfig.grokFirstByteTimeoutSec = normalizeGrokFirstByteTimeoutSec(apiConfig.grokFirstByteTimeoutSec);
+        apiConfig.adultMode = Boolean(nextCfg.adultMode);
         return apiConfig;
       },
       getSessionActualModel: function () { return sessionActualModel; },
@@ -6033,7 +6120,15 @@
       getGrokModels: function () { return grokAvailableModels; },
       parseGrokSseStream: parseGrokSseStream,
       formatGrokError: formatGrokError,
-      grokStreamChat: grokStreamChat
+      grokStreamChat: grokStreamChat,
+      ADULT_CONFIRM_MESSAGE: ADULT_CONFIRM_MESSAGE,
+      ADULT_CONTENT_PROMPT_BLOCK: ADULT_CONTENT_PROMPT_BLOCK,
+      SAFETY_BASELINE_PROMPT_LINE: SAFETY_BASELINE_PROMPT_LINE,
+      isAdultModeEnabled: isAdultModeEnabled,
+      onAdultModeToggleChange: onAdultModeToggleChange,
+      confirmAdultMode: confirmAdultMode,
+      cancelAdultMode: cancelAdultMode,
+      isAdultConfirmPending: function () { return pendingAdultConfirm; }
     };
   }
 })();

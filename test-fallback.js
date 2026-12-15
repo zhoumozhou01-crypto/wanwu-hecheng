@@ -78,7 +78,7 @@ function extractModelFromUrl(url) {
 async function runAllTests() {
   // 1. 默认配置与版本检查
   (function testDefaultsAndVersion() {
-    assert.strictEqual(app.APP_VERSION, "1.3.1", "APP_VERSION 应为 1.3.1");
+    assert.strictEqual(app.APP_VERSION, "1.3.2", "APP_VERSION 应为 1.3.2");
     assert.strictEqual(app.DEFAULT_GEMINI_MODEL, "gemini-3-flash-preview", "默认模型应为 gemini-3-flash-preview");
     app.clearMemoryStore();
     app.loadApiConfig();
