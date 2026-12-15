@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.9.0";
+  var APP_VERSION = "1.10.0";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var HEADER_COLLAPSED_STORAGE_KEY = "synth_earth_header_collapsed";
   var FULLSCREEN_PREF_STORAGE_KEY = "synth_earth_fullscreen_pref";
@@ -1651,6 +1651,7 @@
       suggestions: [],
       memories: memories,
       history: [],
+      openingEntry: null,
       scene: sceneInit,
       storySummary: "",
       settings: {
@@ -2383,6 +2384,15 @@
       : normalizeLocationsList(def.locations, mergedLoc);
     var mergedSuggestions = normalizeSuggestionsList(parsed.suggestions) || def.suggestions;
 
+    var mergedOpening = null;
+    if (parsed.openingEntry && typeof parsed.openingEntry === "object" && typeof parsed.openingEntry.text === "string" && parsed.openingEntry.text.trim()) {
+      mergedOpening = {
+        title: typeof parsed.openingEntry.title === "string" && parsed.openingEntry.title.trim() ? parsed.openingEntry.title.trim() : "第 1 段 · 专属序章",
+        sub: typeof parsed.openingEntry.sub === "string" ? parsed.openingEntry.sub.trim() : mergedLoc,
+        text: parsed.openingEntry.text.trim()
+      };
+    }
+
     return {
       worldbookId: book.id,
       activeSaveId: typeof parsed.activeSaveId === "string" ? parsed.activeSaveId : "",
@@ -2399,6 +2409,7 @@
       suggestions: mergedSuggestions,
       memories: Array.isArray(parsed.memories) ? parsed.memories.filter(function (m) { return m && typeof m === "object" && typeof m.text === "string"; }) : def.memories,
       history: Array.isArray(parsed.history) ? parsed.history.filter(function (h) { return h && typeof h === "object" && typeof h.text === "string"; }) : [],
+      openingEntry: mergedOpening,
       scene: mergedScene,
       storySummary: typeof parsed.storySummary === "string" ? parsed.storySummary.trim() : "",
       settings: mergedSettings
@@ -2807,6 +2818,10 @@
       var gameEl = document.getElementById("game-view");
       if (gameEl && (!gameEl.style || gameEl.style.display !== "none")) {
         returnToLobby();
+        return true;
+      }
+      if (activeLobbyTab && activeLobbyTab !== "books") {
+        switchLobbyTab("books");
         return true;
       }
     }
@@ -4865,6 +4880,10 @@
         if (clean) return clean.length > 68 ? clean.slice(0, 68) + "…" : clean;
       }
     }
+    if (st && st.openingEntry && typeof st.openingEntry.text === "string" && st.openingEntry.text.trim()) {
+      var customOpen = st.openingEntry.text.replace(/\s+/g, " ").trim();
+      return customOpen.length > 68 ? customOpen.slice(0, 68) + "…" : customOpen;
+    }
     var opening = String((book && book.openingText) || "").replace(/\s+/g, " ").trim();
     if (opening) return opening.length > 68 ? opening.slice(0, 68) + "…" : opening;
     return "尚未推进剧情";
@@ -5283,17 +5302,25 @@
     showToast("已重置当前世界书为初始状态");
   }
 
-  function buildOpeningStoryCard(book) {
+  function buildOpeningStoryCard(book, st) {
     var card = document.createElement("article");
     card.className = "story-card";
     card.setAttribute("data-turn", "1");
 
+    var stateObj = st || gameState;
+    var customOpening = (stateObj && stateObj.openingEntry && typeof stateObj.openingEntry.text === "string" && stateObj.openingEntry.text.trim())
+      ? stateObj.openingEntry
+      : null;
+
+    var titleText = customOpening ? (customOpening.title || "第 1 段 · 专属序章") : (book.openingTitle || "第 1 段 · 序章");
+    var subText = customOpening ? (customOpening.sub || stateObj.location || book.location || "") : (book.openingSub || book.location || "");
+    var opening = customOpening ? customOpening.text.trim() : (String(book.openingText || "").trim() || "你的冒险由此展开。");
+
     var meta = document.createElement("div");
     meta.className = "card-meta";
-    meta.innerHTML = "<span>" + escapeHtml(book.openingTitle || "第 1 段 · 序章") + "</span><span>" + escapeHtml(book.openingSub || book.location || "") + "</span>";
+    meta.innerHTML = "<span>" + escapeHtml(titleText) + "</span><span>" + escapeHtml(subText) + "</span>";
     card.appendChild(meta);
 
-    var opening = String(book.openingText || "").trim() || "你的冒险由此展开。";
     opening.split(/\n+/).forEach(function (para) {
       var trimmed = para.trim();
       if (!trimmed) return;
@@ -5309,9 +5336,12 @@
     if (!stream) return;
     stream.innerHTML = "";
     var book = activeWorldbook || createBuiltinWorldbook();
-    stream.appendChild(buildOpeningStoryCard(book));
-
     var history = gameState.history || [];
+    var hasOpeningInHistory = Boolean(history.length > 0 && history[0] && history[0].isOpening);
+    if (!hasOpeningInHistory) {
+      stream.appendChild(buildOpeningStoryCard(book, gameState));
+    }
+
     var lastAiIndex = -1;
     for (var i = history.length - 1; i >= 0; i--) {
       if (history[i].role === "ai") {
@@ -5323,33 +5353,248 @@
     history.forEach(function (item, idx) {
       if (item.role === "user") {
         appendUserBubble(item.text, Boolean(item.ooc));
+      } else if (item.isOpening) {
+        appendStoryCard(item.turn || 1, item.text, false, {
+          titleOverride: (gameState.openingEntry && gameState.openingEntry.title) || "第 1 段 · 专属序章",
+          subOverride: (gameState.openingEntry && gameState.openingEntry.sub) || gameState.location
+        });
       } else {
         appendStoryCard(item.turn, item.text, idx === lastAiIndex, { refused: Boolean(item.refused) });
       }
     });
   }
 
-  // 世界书大厅、创建/编辑、复制/删除、导入/导出（兼容 SillyTavern JSON）
-  function getWorldbookSaveSummary(wbId) {
-    var store = getWorldbookSaves(wbId);
-    if (store.slots.length > 0) {
-      var activeSlot = store.slots.find(function (s) { return s.id === store.activeSaveId; }) || store.slots[0];
-      var turn = (activeSlot && activeSlot.turn) || 1;
-      return "共 " + store.slots.length + " 个存档 · 第 " + turn + " 段";
-    }
-    var raw = safeStore.get(getWorldbookAutosaveKey(wbId));
-    if (!raw) return "尚未开局 · 点击开始新冒险";
-    try {
-      var parsed = JSON.parse(raw);
-      var t = (parsed && parsed.turn) || 1;
-      var count = Array.isArray(parsed && parsed.backpack) ? parsed.backpack.length : 0;
-      if (t <= 1 && (!parsed.history || parsed.history.length === 0)) {
-        return "尚未推进剧情 · 背包 " + count + " 种物品";
+  // 大厅标签页（世界书库 / 我的存档 / 我的角色）、所有世界存档汇总
+  var activeLobbyTab = "books";
+
+  function collectAllWorldbookSaves() {
+    var seenWbIds = {};
+    var wbList = [];
+    (Array.isArray(worldbooks) ? worldbooks : []).forEach(function (w) {
+      if (w && w.id && !seenWbIds[w.id]) {
+        seenWbIds[w.id] = true;
+        wbList.push(w);
       }
-      return "已推演至第 " + t + " 段 · 背包 " + count + " 种物品";
-    } catch (e) {
-      return "已有本地存档";
+    });
+    BUILTIN_WORLDBOOK_IDS.forEach(function (id) {
+      if (!seenWbIds[id]) {
+        var b = getWorldbookById(id) || createBuiltinWorldbook(id);
+        if (b) {
+          seenWbIds[id] = true;
+          wbList.push(b);
+        }
+      }
+    });
+
+    var out = [];
+    var inGame = typeof document !== "undefined" && document.getElementById("game-view") && document.getElementById("game-view").style.display !== "none";
+    wbList.forEach(function (wb) {
+      var store = getWorldbookSaves(wb.id);
+      (store.slots || []).forEach(function (slot) {
+        if (!slot || !slot.id) return;
+        var st = slot.state || {};
+        var personaName = (st.persona && st.persona.name) ? st.persona.name : (wb.playerIdentity || "默认主角");
+        var place = (st.scene && st.scene.place) || st.location || wb.location || "";
+        var clockText = slot.clockText || formatClockText(st.clock, st.scene && st.scene.time) || "第1天";
+        var preview = slot.preview || extractSavePreviewText(st, wb);
+        var isCurrent = Boolean(inGame && activeWorldbook && activeWorldbook.id === wb.id && gameState && gameState.activeSaveId === slot.id);
+        out.push({
+          wb: wb,
+          wbId: wb.id,
+          worldbookName: slot.worldbookName || wb.name || "未知世界",
+          coverUrl: getWorldbookCoverUrl(wb),
+          coverSvg: getWorldbookCoverSvg(wb),
+          slot: slot,
+          saveId: slot.id,
+          name: slot.name || "未命名存档",
+          savedAt: Number(slot.savedAt) || 0,
+          turn: Number(slot.turn) || (st && st.turn) || 1,
+          personaName: personaName,
+          clockText: clockText,
+          place: place,
+          preview: preview,
+          isCurrent: isCurrent
+        });
+      });
+    });
+
+    out.sort(function (a, b) { return (b.savedAt || 0) - (a.savedAt || 0); });
+    return out;
+  }
+
+  function syncLobbyTabUI() {
+    if (typeof document === "undefined") return;
+    var tabs = ["books", "saves", "personas"];
+    tabs.forEach(function (t) {
+      var btn = document.getElementById("lobby-tab-" + t);
+      var pane = document.getElementById("lobby-pane-" + t);
+      var isAct = activeLobbyTab === t;
+      if (btn) {
+        btn.classList.toggle("active", isAct);
+        btn.setAttribute("aria-selected", isAct ? "true" : "false");
+      }
+      if (pane) {
+        pane.style.display = isAct ? "block" : "none";
+      }
+    });
+    var savesBadge = document.getElementById("lobby-saves-badge");
+    if (savesBadge) {
+      var count = collectAllWorldbookSaves().length;
+      savesBadge.textContent = count > 0 ? ("(" + count + ")") : "";
     }
+  }
+
+  function switchLobbyTab(tab) {
+    if (tab !== "books" && tab !== "saves" && tab !== "personas") {
+      tab = "books";
+    }
+    activeLobbyTab = tab;
+    if (tab === "saves") {
+      renderAllSavesList();
+    } else if (tab === "personas") {
+      renderLobbyPersonasPane();
+    } else {
+      renderLobby();
+    }
+    syncLobbyTabUI();
+    return activeLobbyTab;
+  }
+
+  function renderAllSavesList() {
+    if (typeof document === "undefined") return;
+    var listEl = document.getElementById("all-saves-list");
+    if (!listEl) return;
+    listEl.innerHTML = "";
+    var saves = collectAllWorldbookSaves();
+    var savesBadge = document.getElementById("lobby-saves-badge");
+    if (savesBadge) {
+      savesBadge.textContent = saves.length > 0 ? ("(" + saves.length + ")") : "";
+    }
+
+    if (saves.length === 0) {
+      listEl.innerHTML = '<div class="mem-item wb-empty-tip">暂无存档记录，前往「世界书库」选择一部世界书即可开启新冒险。</div>';
+      return;
+    }
+
+    saves.forEach(function (entry) {
+      var card = document.createElement("article");
+      card.className = "all-save-card" + (entry.isCurrent ? " is-current" : "");
+
+      var thumbWrap = document.createElement("div");
+      thumbWrap.className = "save-thumb-wrap";
+      if (entry.coverUrl) {
+        var img = document.createElement("img");
+        img.className = "save-thumb-img";
+        img.src = entry.coverUrl;
+        img.alt = entry.worldbookName || "存档封面";
+        img.loading = "lazy";
+        img.onerror = function () {
+          if (thumbWrap.contains(img)) img.remove();
+          if (!thumbWrap.querySelector(".wb-cover-svg-fallback")) {
+            var svgBox = document.createElement("div");
+            svgBox.className = "wb-cover-svg-fallback";
+            svgBox.innerHTML = entry.coverSvg;
+            thumbWrap.appendChild(svgBox);
+          }
+        };
+        thumbWrap.appendChild(img);
+      } else {
+        var svgHolder = document.createElement("div");
+        svgHolder.className = "wb-cover-svg-fallback";
+        svgHolder.innerHTML = entry.coverSvg;
+        thumbWrap.appendChild(svgHolder);
+      }
+      card.appendChild(thumbWrap);
+
+      var info = document.createElement("div");
+      info.className = "all-save-info";
+
+      var head = document.createElement("div");
+      head.className = "all-save-head";
+      var title = document.createElement("strong");
+      title.className = "all-save-name";
+      title.textContent = entry.name;
+      head.appendChild(title);
+      if (entry.isCurrent) {
+        var curBadge = document.createElement("span");
+        curBadge.className = "save-current-badge";
+        curBadge.textContent = "当前";
+        head.appendChild(curBadge);
+      }
+      info.appendChild(head);
+
+      var worldRow = document.createElement("div");
+      worldRow.className = "all-save-meta";
+      worldRow.textContent = entry.worldbookName + " · 主角：" + entry.personaName;
+      info.appendChild(worldRow);
+
+      var timeRow = document.createElement("div");
+      timeRow.className = "all-save-meta";
+      timeRow.textContent = entry.clockText + (entry.place ? (" · " + entry.place) : "") + " · 第" + entry.turn + "段";
+      info.appendChild(timeRow);
+
+      var preview = document.createElement("div");
+      preview.className = "all-save-preview";
+      preview.textContent = entry.preview;
+      info.appendChild(preview);
+
+      var ops = document.createElement("div");
+      ops.className = "all-save-ops";
+
+      var contBtn = document.createElement("button");
+      contBtn.type = "button";
+      contBtn.className = "mini-btn primary-mini";
+      contBtn.textContent = "继续";
+      contBtn.onclick = function () {
+        if (typeof document !== "undefined" && apiConfig.providerMode === "grok" && !isGrokPaired()) {
+          showToast("请先在 设置 → AI 来源 里输入访问密码并点「配对/保存」", 4500);
+          openOverlay("model-overlay");
+          return;
+        }
+        loadSaveSlotById(entry.wbId, entry.saveId);
+      };
+      ops.appendChild(contBtn);
+
+      var renBtn = document.createElement("button");
+      renBtn.type = "button";
+      renBtn.className = "mini-btn";
+      renBtn.textContent = "重命名";
+      renBtn.onclick = function () {
+        var nextName = typeof window !== "undefined" && typeof window.prompt === "function"
+          ? window.prompt("请输入新的存档名称：", entry.name || "")
+          : "";
+        if (nextName && nextName.trim()) {
+          renameSaveSlot(entry.wbId, entry.saveId, nextName);
+          renderAllSavesList();
+          showToast("已重命名存档");
+        }
+      };
+      ops.appendChild(renBtn);
+
+      var delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "mini-btn danger-btn";
+      delBtn.textContent = "删除";
+      delBtn.onclick = function () {
+        if (typeof window !== "undefined" && typeof window.confirm === "function") {
+          if (!window.confirm("确定要删除存档「" + entry.name + "」吗？删除后无法恢复。")) return;
+        }
+        deleteSaveSlot(entry.wbId, entry.saveId);
+        renderAllSavesList();
+        showToast("已删除存档");
+      };
+      ops.appendChild(delBtn);
+
+      info.appendChild(ops);
+      card.appendChild(info);
+      listEl.appendChild(card);
+    });
+  }
+
+  function renderLobbyPersonasPane() {
+    if (typeof document === "undefined") return;
+    loadPersonas();
+    renderPersonaManagerListInto(document.getElementById("lobby-persona-list"));
   }
 
   function hasAnyMissingBuiltinWorldbook() {
@@ -5367,7 +5612,10 @@
     var titleEl = document.getElementById("wb-action-title");
     if (titleEl) titleEl.textContent = wb.name;
     var metaEl = document.getElementById("wb-action-sub");
-    if (metaEl) metaEl.textContent = (wb.builtin ? "内置世界书" : "自定义世界书") + " · " + getWorldbookSaveSummary(wb.id);
+    if (metaEl) {
+      var tagStr = Array.isArray(wb.tags) && wb.tags.length ? (" · " + wb.tags.slice(0, 3).join(" / ")) : "";
+      metaEl.textContent = (wb.builtin ? "内置世界书" : "自定义世界书") + tagStr;
+    }
     openOverlay("wb-action-overlay");
   }
 
@@ -5375,8 +5623,7 @@
     var wbId = activeActionMenuWorldbookId;
     closeOverlay("wb-action-overlay");
     if (!wbId) return;
-    if (action === "saves") openSavesOverlay(wbId);
-    else if (action === "edit") openWorldbookEditor(wbId);
+    if (action === "edit") openWorldbookEditor(wbId);
     else if (action === "duplicate") duplicateWorldbook(wbId);
     else if (action === "export") exportWorldbook(wbId);
     else if (action === "delete") confirmDeleteWorldbook(wbId);
@@ -5435,7 +5682,7 @@
       scrim.className = "wb-cover-scrim";
       scrim.setAttribute("aria-hidden", "true");
       coverWrap.appendChild(scrim);
-      coverWrap.onclick = function () { enterWorldbook(wb.id); };
+      coverWrap.onclick = function () { onLobbyCardPlayClick(wb.id); };
 
       var badge = document.createElement("span");
       badge.className = "wb-badge" + (wb.builtin ? " wb-badge-builtin" : "");
@@ -5477,35 +5724,23 @@
       });
       body.appendChild(tagsBox);
 
-      var store = getWorldbookSaves(wb.id);
-      var hasProgress = store.slots.length > 0 || Boolean(safeStore.get(getWorldbookAutosaveKey(wb.id)));
-      var saveMeta = document.createElement("div");
-      saveMeta.className = "wb-save-meta";
-      saveMeta.textContent = hasProgress ? getWorldbookSaveSummary(wb.id) : "尚未开启推演";
-      body.appendChild(saveMeta);
-
       var playBtn = document.createElement("button");
       playBtn.type = "button";
-      playBtn.className = "primary-btn wb-enter-btn" + (hasProgress ? " is-continue" : "");
-      playBtn.textContent = hasProgress ? "继续" : "进入";
+      playBtn.className = "primary-btn wb-enter-btn";
+      playBtn.textContent = "进入";
       playBtn.onclick = function () { onLobbyCardPlayClick(wb.id); };
       body.appendChild(playBtn);
 
       card.appendChild(body);
       list.appendChild(card);
     });
+    syncLobbyTabUI();
   }
 
   function onLobbyCardPlayClick(wbId) {
     if (typeof document !== "undefined" && apiConfig.providerMode === "grok" && !isGrokPaired()) {
       showToast("请先在 设置 → AI 来源 里输入访问密码并点「配对/保存」", 4500);
       openOverlay("model-overlay");
-      return;
-    }
-    var store = getWorldbookSaves(wbId);
-    var hasLegacy = Boolean(safeStore.get(getWorldbookAutosaveKey(wbId)));
-    if (store.slots.length > 0 || hasLegacy) {
-      enterWorldbook(wbId);
       return;
     }
     if (typeof document !== "undefined" && document.getElementById("new-game-persona-overlay")) {
@@ -5605,7 +5840,14 @@
       var gameEl = document.getElementById("game-view");
       if (gameEl) gameEl.style.display = "none";
       if (lobbyEl) lobbyEl.style.display = "flex";
-      renderLobby();
+      if (activeLobbyTab === "saves") {
+        renderAllSavesList();
+      } else if (activeLobbyTab === "personas") {
+        renderLobbyPersonasPane();
+      } else {
+        renderLobby();
+      }
+      syncLobbyTabUI();
       updateApiStatusBadge();
       syncHeaderAndFullscreenUI();
     }
@@ -8189,6 +8431,9 @@
       book.worldSetting ? ("世界背景：" + book.worldSetting) : "",
       book.playerIdentity ? ("主角初始身份：" + book.playerIdentity) : "",
       (st.persona && st.persona.name) ? formatPersonaForPrompt(st.persona) : "",
+      (st.openingEntry && st.openingEntry.text && !extraOptions.isOpening)
+        ? ("【专属开场回顾】\n" + String(st.openingEntry.text).trim().slice(0, 600))
+        : "",
       book.coreRules ? ("核心规则与设定：" + book.coreRules) : "",
       book.narrativePrompt ? ("叙事要求：" + book.narrativePrompt) : "",
       fictionPrinciple,
@@ -9019,7 +9264,7 @@
     }
 
     var resolvedAction = prevScene.lastPlayerAction;
-    if (!isOoc) {
+    if (!isOoc && !applyOpts.isOpening) {
       if (nextSceneInput && nextSceneInput.lastPlayerAction) {
         resolvedAction = nextSceneInput.lastPlayerAction;
       } else if (userText && String(userText).trim()) {
@@ -9167,7 +9412,9 @@
 
     var meta = document.createElement("div");
     meta.className = "card-meta";
-    meta.innerHTML = "<span>第 " + turnNum + " 段" + (cardOptions.refused ? " · 未推演" : "") + "</span><span>" + escapeHtml(gameState.location) + "</span>";
+    var cardTitle = cardOptions.titleOverride || ("第 " + turnNum + " 段" + (cardOptions.refused ? " · 未推演" : ""));
+    var cardSub = cardOptions.subOverride != null ? cardOptions.subOverride : gameState.location;
+    meta.innerHTML = "<span>" + escapeHtml(cardTitle) + "</span><span>" + escapeHtml(cardSub) + "</span>";
     card.appendChild(meta);
 
     renderStoryContentInto(card, text);
@@ -9739,12 +9986,11 @@
   // 角色卡管理弹窗（我的角色）
   var editingPersonaId = "";
 
-  function renderPersonaManagerList() {
-    var listEl = document.getElementById("persona-list");
+  function renderPersonaManagerListInto(listEl) {
     if (!listEl) return;
     listEl.innerHTML = "";
     if (personas.length === 0) {
-      listEl.innerHTML = '<div class="mem-item">还没有创建任何角色卡，点击下方填写即可新建，开局时随时选用。</div>';
+      listEl.innerHTML = '<div class="mem-item">还没有创建任何角色卡，点击下方或新建按钮即可创建，开局时随时选用。</div>';
       return;
     }
     personas.forEach(function (p) {
@@ -9763,7 +10009,12 @@
       editBtn.type = "button";
       editBtn.className = "mini-btn";
       editBtn.textContent = "编辑";
-      editBtn.onclick = function () { editPersonaInForm(p.id); };
+      editBtn.onclick = function () {
+        if (!document.getElementById("persona-overlay") || !document.getElementById("persona-overlay").classList.contains("open")) {
+          openPersonaManager();
+        }
+        editPersonaInForm(p.id);
+      };
 
       var delBtn = document.createElement("button");
       delBtn.type = "button";
@@ -9789,6 +10040,11 @@
       }
       listEl.appendChild(card);
     });
+  }
+
+  function renderPersonaManagerList() {
+    renderPersonaManagerListInto(document.getElementById("persona-list"));
+    renderPersonaManagerListInto(document.getElementById("lobby-persona-list"));
   }
 
   function resetPersonaForm() {
@@ -9963,6 +10219,157 @@
     }
   }
 
+  function buildCustomPersonaOpeningPrompt(book, persona) {
+    var p = normalizePersonaObject(persona);
+    if (!p) return "";
+    var synthOn = isSynthesisEnabledForWorldbook(book);
+    return [
+      "请为自定义主角「" + p.name + "」生成进入世界《" + book.name + "》的第 1 段专属开场剧情（替代原固定开场白）。",
+      formatPersonaForPrompt(p),
+      "【专属开场创作要求】",
+      "1. 不要照抄原世界书固定开场白，要紧密结合主角的名字、性别、外貌、性格和背景，把主角安排进符合《" + book.name + "》世界观的合理起始情境与地点中。",
+      "2. 始终使用第二人称「你」来叙述，遵守当前文风与篇幅要求，展现画面感与代入感。",
+      "3. 回复最末尾必须附上 [STATE: {...}] 状态块，将主角的初始状态调整为与该角色相符的内容：包括 statSets（如身份等文本字段）、location（初始地点）、time（初始时间文本）或 timeAdvance、" +
+        (synthOn ? "gained（符合该角色背景的随身初始物品，无新增则留空）" : "gained（符合该角色背景的随身物品，无新增则留空）") +
+        "、npcUpdates（开场登场的角色）、quests（符合该主角切入点的初始任务）、suggestions（3-4条下一步建议行动）与 scene（当前场景快照）。"
+    ].join("\n");
+  }
+
+  async function generatePersonaOpening(wbOverride, stateOverride, uiCallbacks) {
+    uiCallbacks = uiCallbacks || {};
+    var book = wbOverride || activeWorldbook || createBuiltinWorldbook();
+    var st = stateOverride || gameState;
+    var persona = st && st.persona ? normalizePersonaObject(st.persona) : null;
+    if (!persona) {
+      return { ok: false, usedFallback: true, reason: "no_persona", openingText: book.openingText };
+    }
+
+    var openingPrompt = buildCustomPersonaOpeningPrompt(book, persona);
+    var systemPrompt = buildSystemInstruction(book, st, { isOpening: true, recentHistory: [], userText: openingPrompt });
+    try {
+      var turnResult = await runStoryTurnWithRefusalRetry({
+        messages: [{ role: "user", content: openingPrompt }],
+        systemInstruction: systemPrompt,
+        userText: openingPrompt,
+        scene: st.scene,
+        maxOutputTokens: getStoryMaxOutputTokens(st.settings && st.settings.length),
+        timeoutMs: 180000,
+        onModelAttempt: uiCallbacks.onModelAttempt,
+        onModelSwitch: uiCallbacks.onModelSwitch,
+        onRefusalRetry: uiCallbacks.onRefusalRetry,
+        onDelta: uiCallbacks.onDelta
+      });
+
+      if (!turnResult || turnResult.refused) {
+        st.openingEntry = null;
+        st.history = [];
+        persistAutoSave();
+        return { ok: false, usedFallback: true, reason: "refused", openingText: book.openingText };
+      }
+
+      var extracted = extractStateBlock(turnResult.rawReply);
+      var cleanText = String(extracted && extracted.displayText || "").trim();
+      var hasState = Boolean(extracted && extracted.payload && String(extracted.payload).trim());
+      if (!cleanText || !hasState) {
+        st.openingEntry = null;
+        st.history = [];
+        persistAutoSave();
+        return { ok: false, usedFallback: true, reason: !cleanText ? "empty" : "missing_state", openingText: book.openingText };
+      }
+
+      parseAndApplyState(turnResult.rawReply, openingPrompt, { isOpening: true });
+      var openingSub = formatClockDisplay(st.clock) + " · " + st.location;
+      st.openingEntry = {
+        title: "第 1 段 · 专属序章",
+        sub: openingSub,
+        text: cleanText
+      };
+      st.history = [{ role: "ai", turn: 1, text: cleanText, isOpening: true }];
+      persistAutoSave();
+      return { ok: true, usedFallback: false, openingText: cleanText };
+    } catch (err) {
+      st.openingEntry = null;
+      st.history = [];
+      persistAutoSave();
+      return {
+        ok: false,
+        usedFallback: true,
+        reason: "error",
+        error: (err && err.message) ? err.message : "生成失败",
+        openingText: book.openingText
+      };
+    }
+  }
+
+  async function runCustomPersonaOpeningUI() {
+    if (typeof document === "undefined") {
+      return generatePersonaOpening(activeWorldbook, gameState);
+    }
+    var personaName = (gameState && gameState.persona && gameState.persona.name) ? gameState.persona.name : "自定义主角";
+    var stream = document.getElementById("story-stream");
+    var sendBtn = document.getElementById("send-btn");
+    isSending = true;
+    if (sendBtn) {
+      sendBtn.disabled = true;
+      sendBtn.textContent = "生成开场中…";
+    }
+
+    var loadingCard = document.createElement("article");
+    loadingCard.className = "story-card opening-loading-card";
+    var loadingMeta = document.createElement("div");
+    loadingMeta.className = "card-meta";
+    loadingMeta.innerHTML = "<span>第 1 段 · 正在构筑专属开场</span><span>" + escapeHtml(personaName) + "</span>";
+    loadingCard.appendChild(loadingMeta);
+    var loadingBody = document.createElement("div");
+    var tipDiv = document.createElement("div");
+    tipDiv.style.color = "var(--text-sub)";
+    tipDiv.style.fontSize = "14px";
+    tipDiv.textContent = "⏳ 正在为「" + personaName + "」生成专属开场…";
+    loadingBody.appendChild(tipDiv);
+    loadingCard.appendChild(loadingBody);
+    if (stream) {
+      stream.innerHTML = "";
+      stream.appendChild(loadingCard);
+    }
+
+    try {
+      var res = await generatePersonaOpening(activeWorldbook, gameState, {
+        onRefusalRetry: function () {
+          if (loadingBody) {
+            loadingBody.innerHTML = "";
+            tipDiv.textContent = "⏳ 检测到叙事中断，正在重新为「" + personaName + "」生成专属开场…";
+            loadingBody.appendChild(tipDiv);
+          }
+        },
+        onDelta: function (_d, fullText) {
+          var vis = String(fullText || "").replace(/\[STATE\b[\s\S]*$/i, "").replace(/```(?:json)?\s*\{[\s\S]*$/i, "").trim();
+          if (!vis || !loadingBody) return;
+          loadingBody.innerHTML = "";
+          renderStoryContentInto(loadingBody, vis);
+          if (stream) stream.scrollTop = stream.scrollHeight;
+        }
+      });
+
+      rebuildStreamFromHistory();
+      renderQuickChips();
+      syncUI();
+      if (stream) stream.scrollTop = 0;
+
+      if (res && res.usedFallback) {
+        showToast("专属开场生成失败（" + (res.error || "内容不完整") + "），已退回默认开场白", 4500);
+      } else {
+        showToast("已为「" + personaName + "」生成专属开场");
+      }
+      return res;
+    } finally {
+      isSending = false;
+      if (sendBtn) {
+        sendBtn.disabled = false;
+        sendBtn.textContent = "发送";
+      }
+    }
+  }
+
   function confirmStartNewGameWithPersona() {
     var wbId = pendingNewGameWbId || (activeWorldbook && activeWorldbook.id) || BUILTIN_WORLDBOOK_ID;
     var saveName = ((document.getElementById("new-game-save-name") || {}).value || "").trim();
@@ -9973,13 +10380,18 @@
       openSavesOverlay(wbId);
       return;
     }
+    var chosenPersonaId = selectedPickerPersonaId || "";
     closeOverlay("new-game-persona-overlay");
     enterWorldbook(wbId, {
       forceNew: true,
-      personaId: selectedPickerPersonaId || "",
+      personaId: chosenPersonaId,
       saveName: saveName
     });
-    showToast(pendingNewGameMode === "reset" ? "已开启新的冒险存档" : "已开始推演");
+    if (chosenPersonaId && gameState && gameState.persona && gameState.persona.name) {
+      runCustomPersonaOpeningUI();
+    } else {
+      showToast(pendingNewGameMode === "reset" ? "已开启新的冒险存档" : "已开始推演");
+    }
   }
 
   // 多存档管理弹窗
@@ -10180,6 +10592,7 @@
     window.toggleHeaderCollapsed = toggleHeaderCollapsed;
     window.toggleFullscreenMode = toggleFullscreenMode;
     window.wanwuHandleBack = wanwuHandleBack;
+    window.switchLobbyTab = switchLobbyTab;
     window.switchMemTab = switchMemTab;
     window.toggleOocMode = toggleOocMode;
     window.openWorldSimPanel = openWorldSimPanel;
@@ -10503,6 +10916,12 @@
       renameSaveSlot: renameSaveSlot,
       deleteSaveSlot: deleteSaveSlot,
       importSaveAsNewSlot: importSaveAsNewSlot,
+      collectAllWorldbookSaves: collectAllWorldbookSaves,
+      switchLobbyTab: switchLobbyTab,
+      getActiveLobbyTab: function () { return activeLobbyTab; },
+      buildCustomPersonaOpeningPrompt: buildCustomPersonaOpeningPrompt,
+      generatePersonaOpening: generatePersonaOpening,
+      confirmStartNewGameWithPersona: confirmStartNewGameWithPersona,
       buildLocationTreeNodes: buildLocationTreeNodes,
       renderDrawer: renderDrawer,
       getSelectedSynthMaterials: getSelectedSynthMaterials,

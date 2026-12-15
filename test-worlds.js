@@ -8,7 +8,7 @@ var app = require("./app.js");
 function runWorldTests() {
   // 1. 内置世界数量为 6（万物合成 + 5 个新世界），字段完整且均有竖版 3:4 无字无外链 SVG 封面
   (function testSixBuiltinWorldsAndCovers() {
-    assert.strictEqual(app.APP_VERSION, "1.9.0");
+    assert.strictEqual(app.APP_VERSION, "1.10.0");
 
     app.clearMemoryStore();
     var all = app.createAllBuiltinWorldbooks();

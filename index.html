@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0E1116">
   <title>万物合成 · 世界书库</title>
-  <link rel="stylesheet" href="style.css?v=1.9.0">
+  <link rel="stylesheet" href="style.css?v=1.10.0">
 </head>
 
 <body>
@@ -47,26 +47,50 @@
     </header>
 
     <div class="lobby-body">
-      <div class="lobby-toolbar">
-        <button class="primary-btn" type="button" onclick="openWorldbookEditor()">＋ 创建世界书</button>
-        <div class="lobby-toolbar-sub">
-          <button class="secondary-btn" type="button" onclick="openPersonaManager()">🎭 我的角色</button>
-          <button class="secondary-btn" type="button" onclick="openOverlay('wb-import-overlay')">📥 导入 JSON</button>
-          <button id="restore-builtin-btn" class="secondary-btn" type="button" style="display:none;"
-            onclick="restoreBuiltinWorldbook()">🔄 恢复默认世界书</button>
+      <div class="lobby-tabs-bar" role="tablist" aria-label="大厅栏目">
+        <button id="lobby-tab-books" class="lobby-tab-btn active" type="button" role="tab" aria-selected="true"
+          onclick="switchLobbyTab('books')">📚 世界书库</button>
+        <button id="lobby-tab-saves" class="lobby-tab-btn" type="button" role="tab" aria-selected="false"
+          onclick="switchLobbyTab('saves')">💾 我的存档 <span id="lobby-saves-badge"></span></button>
+        <button id="lobby-tab-personas" class="lobby-tab-btn" type="button" role="tab" aria-selected="false"
+          onclick="switchLobbyTab('personas')">🎭 我的角色</button>
+      </div>
+
+      <div id="lobby-pane-books" class="lobby-pane">
+        <div class="lobby-toolbar">
+          <button class="primary-btn" type="button" onclick="openWorldbookEditor()">＋ 创建世界书</button>
+          <div class="lobby-toolbar-sub">
+            <button class="secondary-btn" type="button" onclick="openOverlay('wb-import-overlay')">📥 导入 JSON</button>
+            <button id="restore-builtin-btn" class="secondary-btn" type="button" style="display:none;"
+              onclick="restoreBuiltinWorldbook()">🔄 恢复默认世界书</button>
+          </div>
         </div>
+
+        <div id="lobby-api-hint" class="status-badge status-badge-warn" style="display:none;"
+          onclick="openOverlay('model-overlay')">
+          ● 尚未配置 AI 接口，点击此处或右上角「⚙️ 设置」配置后即可游玩与生成世界书
+        </div>
+
+        <div class="section-label lobby-section-title">📚 世界书库</div>
+        <div id="worldbook-list" class="wb-grid"></div>
       </div>
 
-      <div id="lobby-api-hint" class="status-badge status-badge-warn" style="display:none;"
-        onclick="openOverlay('model-overlay')">
-        ● 尚未配置 AI 接口，点击此处或右上角「⚙️ 设置」配置后即可游玩与生成世界书
+      <div id="lobby-pane-saves" class="lobby-pane" style="display:none;">
+        <div class="section-label lobby-section-title" style="margin-top:0;">💾 我的存档（按最近游玩排序）</div>
+        <div id="all-saves-list" class="all-saves-list"></div>
       </div>
 
-      <div class="section-label lobby-section-title">📚 世界书库</div>
-      <div id="worldbook-list" class="wb-grid"></div>
+      <div id="lobby-pane-personas" class="lobby-pane" style="display:none;">
+        <div class="lobby-personas-head">
+          <div class="section-label lobby-section-title" style="margin:0;">🎭 我的角色卡</div>
+          <button class="primary-btn" type="button" style="width:auto;padding:8px 14px;" onclick="openPersonaManager()">＋ 新建 / 编辑角色卡</button>
+        </div>
+        <p class="helper-text" style="margin:6px 0 12px;">选择自定义角色卡进入世界书时，将由 AI 根据你的角色设定生成专属开场剧情。</p>
+        <div id="lobby-persona-list" class="persona-list"></div>
+      </div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.9.0</span>
+        <span id="lobby-version-label">当前版本 v1.10.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </div>
@@ -190,7 +214,7 @@
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.9.0</span>
+        <span id="drawer-version-label">当前版本 v1.10.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </aside>
@@ -603,7 +627,6 @@
         <button class="close-btn" type="button" onclick="closeOverlay('wb-action-overlay')">取消</button>
       </div>
       <div class="modal-body wb-action-body">
-        <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('saves')">💾 存档列表</button>
         <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('edit')">✏️ 编辑世界书设定</button>
         <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('duplicate')">📋 复制为新世界书</button>
         <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('export')">📤 导出为 JSON 文件</button>
@@ -834,7 +857,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.9.0"></script>
+  <script src="app.js?v=1.10.0"></script>
 </body>
 
 </html>
