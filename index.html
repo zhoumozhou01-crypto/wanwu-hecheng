@@ -4,10 +4,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport"
-    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0E1116">
   <title>万物合成 · 世界书库</title>
-  <link rel="stylesheet" href="style.css?v=1.11.1">
+  <link rel="stylesheet" href="style.css?v=1.12.0">
 </head>
 
 <body>
@@ -28,7 +28,7 @@
     <button type="button" onclick="document.getElementById('error-banner').style.display='none'">关闭</button>
   </div>
 
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- 世界书大厅视图 -->
   <section id="lobby-view" class="app-view">
@@ -83,14 +83,15 @@
       <div id="lobby-pane-personas" class="lobby-pane" style="display:none;">
         <div class="lobby-personas-head">
           <div class="section-label lobby-section-title" style="margin:0;">🎭 我的角色卡</div>
-          <button class="primary-btn" type="button" style="width:auto;padding:8px 14px;" onclick="openPersonaManager()">＋ 新建 / 编辑角色卡</button>
+          <button class="primary-btn" type="button" style="width:auto;padding:8px 14px;"
+            onclick="openPersonaManager()">＋ 新建 / 编辑角色卡</button>
         </div>
         <p class="helper-text" style="margin:6px 0 12px;">选择自定义角色卡进入世界书时，将由 AI 根据你的角色设定生成专属开场剧情。</p>
         <div id="lobby-persona-list" class="persona-list"></div>
       </div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.11.1</span>
+        <span id="lobby-version-label">当前版本 v1.12.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </div>
@@ -129,16 +130,18 @@
         <div class="top-actions">
           <button id="fullscreen-toggle-btn" class="icon-btn compact-head-btn" type="button" data-fullscreen-toggle="1"
             onclick="toggleFullscreenMode()" aria-label="进入全屏" title="进入全屏">⛶</button>
-          <button class="icon-btn compact-head-btn" type="button" onclick="openOverlay('model-overlay')"
-            aria-label="设置" title="设置">⚙️</button>
+          <button class="icon-btn compact-head-btn" type="button" onclick="openOverlay('model-overlay')" aria-label="设置"
+            title="设置">⚙️</button>
           <button id="header-collapse-btn" class="icon-btn compact-head-btn" type="button"
             onclick="toggleHeaderCollapsed()" aria-label="收起顶部栏" title="收起顶部">⌃</button>
         </div>
       </div>
       <div id="header-collapsible-body" class="header-collapsible-body">
         <div class="header-panel-tabs" role="navigation" aria-label="世界面板">
-          <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('npcs')">👥 角色<span id="header-npc-count"></span></button>
-          <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('quests')">📋 任务<span id="header-quest-count"></span></button>
+          <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('npcs')">👥 角色<span
+              id="header-npc-count"></span></button>
+          <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('quests')">📋 任务<span
+              id="header-quest-count"></span></button>
           <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('map')">🗺️ 地图</button>
           <button class="panel-tab-btn" type="button" onclick="openOverlay('memory-overlay')">🧠 记忆</button>
         </div>
@@ -156,8 +159,8 @@
         <div id="quick-chips" class="quick-chips quick-chips-scroll"></div>
       </div>
       <div class="input-row">
-        <button id="ooc-toggle-btn" type="button" class="ooc-toggle-btn" aria-pressed="false"
-          onclick="toggleOocMode()" title="切换场外指令模式">OOC</button>
+        <button id="ooc-toggle-btn" type="button" class="ooc-toggle-btn" aria-pressed="false" onclick="toggleOocMode()"
+          title="切换场外指令模式">OOC</button>
         <textarea id="action-input" rows="1" placeholder="输入行动或指定物品合成…"></textarea>
         <button id="send-btn" type="button" onclick="handleSend()">发送</button>
       </div>
@@ -204,17 +207,21 @@
       </div>
       <textarea id="save-code-box" class="field-input" rows="2" placeholder="存档 JSON 码导入/导出区（不含密钥）..."></textarea>
       <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
-        <button class="secondary-btn" type="button" style="flex:1;min-width:92px;" onclick="exportSaveCode()">导出存档码</button>
-        <button class="secondary-btn" type="button" style="flex:1;min-width:92px;" onclick="importSaveCode(false)">覆盖导入</button>
-        <button class="secondary-btn" type="button" style="flex:1;min-width:104px;" onclick="importSaveCode(true)">导入为新存档</button>
+        <button class="secondary-btn" type="button" style="flex:1;min-width:92px;"
+          onclick="exportSaveCode()">导出存档码</button>
+        <button class="secondary-btn" type="button" style="flex:1;min-width:92px;"
+          onclick="importSaveCode(false)">覆盖导入</button>
+        <button class="secondary-btn" type="button" style="flex:1;min-width:104px;"
+          onclick="importSaveCode(true)">导入为新存档</button>
       </div>
       <button class="danger-btn" type="button" style="width:100%;margin-bottom:8px;" onclick="resetCurrentGame()">🔄
         重开本世界书（新建存档或重置）</button>
-      <button class="secondary-btn" type="button" style="width:100%;" onclick="closeOverlay('drawer-overlay');returnToLobby();">🏠
+      <button class="secondary-btn" type="button" style="width:100%;"
+        onclick="closeOverlay('drawer-overlay');returnToLobby();">🏠
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.11.1</span>
+        <span id="drawer-version-label">当前版本 v1.12.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </aside>
@@ -230,10 +237,10 @@
       </div>
       <div class="modal-body">
         <div class="settings-card ai-gen-card">
-          <div class="section-label" style="margin-top:0;color:var(--accent);">🪄 智能一键生成全部设定</div>
-          <textarea id="wb-ai-idea" class="field-input" rows="2"
-            placeholder="输入一句话想法，例如：修仙世界里我是个外门药园杂役"></textarea>
-          <button id="wb-ai-gen-btn" type="button" class="primary-btn" onclick="generateWorldbookWithAI()">✨ 一键生成世界书</button>
+          <div class="section-label" style="margin-top:0;color:var(--accent-text);">🪄 智能一键生成全部设定</div>
+          <textarea id="wb-ai-idea" class="field-input" rows="2" placeholder="输入一句话想法，例如：修仙世界里我是个外门药园杂役"></textarea>
+          <button id="wb-ai-gen-btn" type="button" class="primary-btn" onclick="generateWorldbookWithAI()">✨
+            一键生成世界书</button>
           <p class="helper-text">将调用当前配置的 AI 模型自动填充下方全部字段，生成后你仍可逐项修改再保存。</p>
         </div>
 
@@ -260,20 +267,17 @@
         </div>
 
         <div class="section-label">世界背景设定</div>
-        <textarea id="wb-world-setting" class="field-input" rows="3"
-          placeholder="描述世界观时代、力量体系、地理势力与日常氛围..."></textarea>
+        <textarea id="wb-world-setting" class="field-input" rows="3" placeholder="描述世界观时代、力量体系、地理势力与日常氛围..."></textarea>
 
         <div class="section-label">核心规则 / 金手指</div>
-        <textarea id="wb-core-rules" class="field-input" rows="3"
-          placeholder="描述主角外挂、合成规则或世界运行铁律..."></textarea>
+        <textarea id="wb-core-rules" class="field-input" rows="3" placeholder="描述主角外挂、合成规则或世界运行铁律..."></textarea>
 
         <div class="section-label">AI 叙事风格提示</div>
         <textarea id="wb-narrative-prompt" class="field-input" rows="2"
           placeholder="描述希望 AI 采用的文风、节奏与描写侧重点..."></textarea>
 
         <div class="section-label">开场白 *</div>
-        <textarea id="wb-opening-text" class="field-input" rows="4"
-          placeholder="进入游戏第 1 段显示给玩家的开篇剧情..."></textarea>
+        <textarea id="wb-opening-text" class="field-input" rows="4" placeholder="进入游戏第 1 段显示给玩家的开篇剧情..."></textarea>
 
         <label class="mem-item adult-toggle-card" for="wb-module-synthesis" style="margin-top:12px;">
           <div class="adult-toggle-text">
@@ -330,7 +334,8 @@
           <input id="wb-import-file" type="file" accept=".json,application/json" class="field-input"
             style="padding:8px;" onchange="handleWorldbookFileSelect(event)">
           <p class="helper-text">支持本应用导出的世界书 JSON，也兼容 SillyTavern（酒馆）世界书 / 角色卡 JSON（会自动将
-            <code>entries</code> 内的 <code>content</code> 合并为世界背景并尽量映射其他设定）。</p>
+            <code>entries</code> 内的 <code>content</code> 合并为世界背景并尽量映射其他设定）。
+          </p>
         </div>
 
         <div class="section-label">或直接粘贴 JSON 内容</div>
@@ -350,19 +355,22 @@
       </div>
       <div class="modal-body">
         <div id="api-status-badge" class="status-badge status-badge-warn">● 尚未配对 Grok 订阅 · 请在下方输入访问密码</div>
-        <div id="actual-model-label" class="model-active-pill model-actual-pill" style="margin:0 0 10px;">当前实际使用：Grok 订阅 · grok-4.7</div>
+        <div id="actual-model-label" class="model-active-pill model-actual-pill" style="margin:0 0 10px;">当前实际使用：Grok 订阅
+          · grok-4.7</div>
 
         <div class="section-label" style="margin-top:4px;">🌐 AI 来源</div>
         <div class="source-radio-row" role="radiogroup" aria-label="AI 来源">
           <label class="source-radio-card active" id="source-card-grok">
-            <input type="radio" name="ai-source" id="source-radio-grok" value="grok" checked onchange="selectAiSource('grok')">
+            <input type="radio" name="ai-source" id="source-radio-grok" value="grok" checked
+              onchange="selectAiSource('grok')">
             <div>
               <div class="source-radio-title">Grok 订阅（推荐）</div>
               <div class="source-radio-desc">直连电脑端网关，免 API 计费</div>
             </div>
           </label>
           <label class="source-radio-card" id="source-card-gemini">
-            <input type="radio" name="ai-source" id="source-radio-gemini" value="gemini" onchange="selectAiSource('gemini')">
+            <input type="radio" name="ai-source" id="source-radio-gemini" value="gemini"
+              onchange="selectAiSource('gemini')">
             <div>
               <div class="source-radio-title">Gemini 密钥</div>
               <div class="source-radio-desc">Google AI Studio 或自定义接口</div>
@@ -379,7 +387,8 @@
               <span id="grok-endpoint-short" class="grok-endpoint-text">网关：待获取</span>
             </div>
             <button id="grok-refresh-status-btn" type="button" class="secondary-btn"
-              style="min-height:32px;padding:4px 10px;font-size:12px;" onclick="refreshGrokStatus(true)">🔄 刷新状态</button>
+              style="min-height:32px;padding:4px 10px;font-size:12px;" onclick="refreshGrokStatus(true)">🔄
+              刷新状态</button>
           </div>
           <div id="grok-pair-feedback" class="helper-text" style="display:none;margin-bottom:8px;"></div>
 
@@ -397,10 +406,12 @@
           </div>
           <div id="grok-test-result" class="grok-test-result" style="display:none;"></div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0 6px;flex-wrap:wrap;">
+          <div
+            style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0 6px;flex-wrap:wrap;">
             <div class="section-label" style="margin:0;">🤖 选择 Grok 模型</div>
             <button id="grok-refresh-models-btn" type="button" class="secondary-btn"
-              style="min-height:32px;padding:4px 10px;font-size:12px;" onclick="refreshGrokModels(true)">🔄 刷新模型</button>
+              style="min-height:32px;padding:4px 10px;font-size:12px;" onclick="refreshGrokModels(true)">🔄
+              刷新模型</button>
           </div>
           <select id="grok-model-select" class="field-input" onchange="onGrokModelSelectChange()">
             <option value="grok-4.7">Grok 4.7（最强，推荐）</option>
@@ -418,8 +429,8 @@
 
           <div style="margin-top:8px;">
             <div class="section-label" style="margin:6px 0 4px;">⏱️ Grok 首字节超时（秒，最小 90 秒）</div>
-            <input id="grok-first-byte-timeout-sec" type="number" min="90" max="300" step="5" class="field-input" value="120"
-              oninput="onGrokTimeoutChange()" onchange="onGrokTimeoutCommit()">
+            <input id="grok-first-byte-timeout-sec" type="number" min="90" max="300" step="5" class="field-input"
+              value="120" oninput="onGrokTimeoutChange()" onchange="onGrokTimeoutCommit()">
           </div>
           <p class="helper-text">
             Grok 会先进行深度思考再输出首字（通常需 10~40 秒），因此首字节超时默认 120 秒（最小 90 秒）。密码仅保存在当前浏览器 <code>localStorage</code> 中。
@@ -446,94 +457,95 @@
 
           <!-- Google AI Studio 设置面板 -->
           <div id="gemini-config-panel" class="settings-card">
-          <div class="section-label" style="margin-top:0;">🔑 Google AI Studio API 密钥</div>
-          <div class="key-input-wrap">
-            <input id="gemini-api-key" type="password" class="field-input" placeholder="粘贴 Google AI Studio API 密钥（如 AIza... 或 AQ....）"
+            <div class="section-label" style="margin-top:0;">🔑 Google AI Studio API 密钥</div>
+            <div class="key-input-wrap">
+              <input id="gemini-api-key" type="password" class="field-input"
+                placeholder="粘贴 Google AI Studio API 密钥（如 AIza... 或 AQ....）" autocomplete="off" spellcheck="false">
+              <button id="toggle-key-vis-btn" type="button" class="secondary-btn"
+                onclick="toggleKeyVisibility('gemini-api-key', this)">显示</button>
+            </div>
+            <div class="btn-row" style="margin-bottom:10px;">
+              <button type="button" class="primary-btn" onclick="saveGeminiConfig()">保存密钥与模型</button>
+              <button type="button" class="secondary-btn" onclick="testApiConnection('gemini')">测试连接</button>
+              <button type="button" class="danger-btn" onclick="clearGeminiKey()">清除密钥</button>
+            </div>
+            <p class="helper-text">
+              密钥仅保存在当前浏览器的 <code>localStorage</code> 中，不会上传至任何服务器或写入仓库。
+              可在 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI
+                Studio</a> 免费申请密钥（国内网络通常需要开启代理）。
+            </p>
+
+            <div
+              style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 6px;flex-wrap:wrap;">
+              <div class="section-label" style="margin:0;">🤖 选择 Gemini 模型</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button id="refresh-models-btn" type="button" class="secondary-btn"
+                  style="min-height:32px;padding:4px 10px;font-size:12px;" onclick="refreshGeminiModels()">🔄
+                  刷新可用模型</button>
+                <button id="benchmark-models-btn" type="button" class="secondary-btn"
+                  style="min-height:32px;padding:4px 10px;font-size:12px;" onclick="benchmarkGeminiModels()">⚡
+                  模型测速</button>
+              </div>
+            </div>
+            <select id="gemini-model-select" class="field-input" onchange="onGeminiModelSelectChange()">
+              <option value="gemini-3-flash-preview">gemini-3-flash-preview（推荐 · 免费可用）</option>
+              <option value="gemini-flash-lite-latest">gemini-flash-lite-latest（极速 · 免费可用）</option>
+              <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+              <option value="gemini-4-neon">gemini-4-neon</option>
+              <option value="gemini-4-carbon">gemini-4-carbon</option>
+              <option value="gemini-flash-latest">gemini-flash-latest</option>
+              <option value="gemini-pro-latest">gemini-pro-latest</option>
+              <option value="__custom__">手动输入其他模型 ID...</option>
+            </select>
+
+            <input id="gemini-model-custom" class="field-input"
+              placeholder="手动输入模型 ID（如 gemini-3-flash-preview，留空则使用下拉模型）" oninput="onGeminiCustomModelInput()"
               autocomplete="off" spellcheck="false">
-            <button id="toggle-key-vis-btn" type="button" class="secondary-btn"
-              onclick="toggleKeyVisibility('gemini-api-key', this)">显示</button>
-          </div>
-          <div class="btn-row" style="margin-bottom:10px;">
-            <button type="button" class="primary-btn" onclick="saveGeminiConfig()">保存密钥与模型</button>
-            <button type="button" class="secondary-btn" onclick="testApiConnection('gemini')">测试连接</button>
-            <button type="button" class="danger-btn" onclick="clearGeminiKey()">清除密钥</button>
-          </div>
-          <p class="helper-text">
-            密钥仅保存在当前浏览器的 <code>localStorage</code> 中，不会上传至任何服务器或写入仓库。
-            可在 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI
-              Studio</a> 免费申请密钥（国内网络通常需要开启代理）。
-          </p>
-
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 6px;flex-wrap:wrap;">
-            <div class="section-label" style="margin:0;">🤖 选择 Gemini 模型</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button id="refresh-models-btn" type="button" class="secondary-btn"
-                style="min-height:32px;padding:4px 10px;font-size:12px;" onclick="refreshGeminiModels()">🔄
-                刷新可用模型</button>
-              <button id="benchmark-models-btn" type="button" class="secondary-btn"
-                style="min-height:32px;padding:4px 10px;font-size:12px;" onclick="benchmarkGeminiModels()">⚡
-                模型测速</button>
+            <div class="model-pills-row">
+              <div id="effective-model-label" class="model-active-pill">首选配置模型：gemini-3-flash-preview</div>
             </div>
-          </div>
-          <select id="gemini-model-select" class="field-input" onchange="onGeminiModelSelectChange()">
-            <option value="gemini-3-flash-preview">gemini-3-flash-preview（推荐 · 免费可用）</option>
-            <option value="gemini-flash-lite-latest">gemini-flash-lite-latest（极速 · 免费可用）</option>
-            <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
-            <option value="gemini-4-neon">gemini-4-neon</option>
-            <option value="gemini-4-carbon">gemini-4-carbon</option>
-            <option value="gemini-flash-latest">gemini-flash-latest</option>
-            <option value="gemini-pro-latest">gemini-pro-latest</option>
-            <option value="__custom__">手动输入其他模型 ID...</option>
-          </select>
 
-          <input id="gemini-model-custom" class="field-input" placeholder="手动输入模型 ID（如 gemini-3-flash-preview，留空则使用下拉模型）"
-            oninput="onGeminiCustomModelInput()" autocomplete="off" spellcheck="false">
-          <div class="model-pills-row">
-            <div id="effective-model-label" class="model-active-pill">首选配置模型：gemini-3-flash-preview</div>
-          </div>
-
-          <div id="model-benchmark-box" class="benchmark-box" style="display:none;">
-            <div id="model-benchmark-summary" class="benchmark-summary">准备测速...</div>
-            <div id="model-benchmark-list" class="benchmark-list"></div>
-          </div>
-
-          <div class="fallback-settings-grid">
-            <div>
-              <div class="section-label" style="margin:10px 0 4px;">⏱️ 首字节超时（秒）</div>
-              <input id="first-byte-timeout-sec" type="number" min="5" max="180" step="1" class="field-input" value="30"
-                oninput="onFallbackSettingsChange()" onchange="onFallbackSettingsCommit()">
+            <div id="model-benchmark-box" class="benchmark-box" style="display:none;">
+              <div id="model-benchmark-summary" class="benchmark-summary">准备测速...</div>
+              <div id="model-benchmark-list" class="benchmark-list"></div>
             </div>
-            <div>
-              <div class="section-label" style="margin:10px 0 4px;">🔄 自动回退链（逗号分隔）</div>
-              <input id="fallback-chain-input" type="text" class="field-input"
-                value="gemini-3-flash-preview, gemini-flash-lite-latest"
-                placeholder="例如：gemini-3-flash-preview, gemini-flash-lite-latest"
-                oninput="onFallbackSettingsChange()" onchange="onFallbackSettingsCommit()"
+
+            <div class="fallback-settings-grid">
+              <div>
+                <div class="section-label" style="margin:10px 0 4px;">⏱️ 首字节超时（秒）</div>
+                <input id="first-byte-timeout-sec" type="number" min="5" max="180" step="1" class="field-input"
+                  value="30" oninput="onFallbackSettingsChange()" onchange="onFallbackSettingsCommit()">
+              </div>
+              <div>
+                <div class="section-label" style="margin:10px 0 4px;">🔄 自动回退链（逗号分隔）</div>
+                <input id="fallback-chain-input" type="text" class="field-input"
+                  value="gemini-3-flash-preview, gemini-flash-lite-latest"
+                  placeholder="例如：gemini-3-flash-preview, gemini-flash-lite-latest" oninput="onFallbackSettingsChange()"
+                  onchange="onFallbackSettingsCommit()" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+            <p class="helper-text">
+              遇 503/500/429 或首字节超时（默认 30 秒内未收到任何 SSE 数据）将自动按「首选模型 → 回退链」去重切换；一旦开始输出文字不再中断（总超时 180 秒）。
+            </p>
+          </div>
+
+          <!-- 自定义 OpenAI 兼容接口面板 -->
+          <div id="openai-config-panel" class="settings-card" style="display:none;">
+            <div class="section-label" style="margin-top:0;">🔌 自定义 OpenAI 兼容接口</div>
+            <input id="custom-base-url" class="field-input" placeholder="接口地址（例如 https://api.openai.com/v1）"
+              oninput="onCustomApiInput()" autocomplete="off" spellcheck="false">
+            <div class="key-input-wrap">
+              <input id="custom-api-key" type="password" class="field-input" placeholder="API 密钥（仅保存在本地浏览器）"
                 autocomplete="off" spellcheck="false">
+              <button type="button" class="secondary-btn"
+                onclick="toggleKeyVisibility('custom-api-key', this)">显示</button>
             </div>
-          </div>
-          <p class="helper-text">
-            遇 503/500/429 或首字节超时（默认 30 秒内未收到任何 SSE 数据）将自动按「首选模型 → 回退链」去重切换；一旦开始输出文字不再中断（总超时 180 秒）。
-          </p>
-        </div>
-
-        <!-- 自定义 OpenAI 兼容接口面板 -->
-        <div id="openai-config-panel" class="settings-card" style="display:none;">
-          <div class="section-label" style="margin-top:0;">🔌 自定义 OpenAI 兼容接口</div>
-          <input id="custom-base-url" class="field-input" placeholder="接口地址（例如 https://api.openai.com/v1）"
-            oninput="onCustomApiInput()" autocomplete="off" spellcheck="false">
-          <div class="key-input-wrap">
-            <input id="custom-api-key" type="password" class="field-input" placeholder="API 密钥（仅保存在本地浏览器）"
-              autocomplete="off" spellcheck="false">
-            <button type="button" class="secondary-btn"
-              onclick="toggleKeyVisibility('custom-api-key', this)">显示</button>
-          </div>
-          <input id="custom-model-id" class="field-input" placeholder="模型 ID（例如 gpt-4o / deepseek-chat）"
-            oninput="onCustomApiInput()" autocomplete="off" spellcheck="false">
-          <div class="btn-row">
-            <button type="button" class="primary-btn" onclick="saveCustomApi()">保存并启用此接口</button>
-            <button type="button" class="secondary-btn" onclick="testApiConnection('openai')">测试连接</button>
-          </div>
+            <input id="custom-model-id" class="field-input" placeholder="模型 ID（例如 gpt-4o / deepseek-chat）"
+              oninput="onCustomApiInput()" autocomplete="off" spellcheck="false">
+            <div class="btn-row">
+              <button type="button" class="primary-btn" onclick="saveCustomApi()">保存并启用此接口</button>
+              <button type="button" class="secondary-btn" onclick="testApiConnection('openai')">测试连接</button>
+            </div>
             <p class="helper-text">支持任何兼容 OpenAI <code>/chat/completions</code> 协议的接口（需接口支持浏览器跨域 CORS）。</p>
           </div>
         </div>
@@ -564,11 +576,13 @@
 
         <div class="section-label">🎨 文风选择</div>
         <div id="writing-style-cards" class="style-grid">
-          <div class="select-card style-card active" data-style="literary" onclick="selectWritingStyle('literary', this)">
+          <div class="select-card style-card active" data-style="literary"
+            onclick="selectWritingStyle('literary', this)">
             <div class="sc-title"><span>细腻文学</span><span class="style-tag">默认</span></div>
             <div class="sc-desc">偏严肃文学/轻文学质感，细腻、含蓄、画面感强。</div>
           </div>
-          <div class="select-card style-card" data-style="light_novel" onclick="selectWritingStyle('light_novel', this)">
+          <div class="select-card style-card" data-style="light_novel"
+            onclick="selectWritingStyle('light_novel', this)">
             <div class="sc-title"><span>轻小说</span><span class="style-tag">灵动</span></div>
             <div class="sc-desc">轻松明快、口语化、吐槽与心理活动多、对话活泼。</div>
           </div>
@@ -576,7 +590,8 @@
             <div class="sc-title"><span>网文爽文</span><span class="style-tag">高燃</span></div>
             <div class="sc-desc">节奏快、情绪起伏大、强调爽点与旁观者反应，保留具体画面。</div>
           </div>
-          <div class="select-card style-card" data-style="concise_fast" onclick="selectWritingStyle('concise_fast', this)">
+          <div class="select-card style-card" data-style="concise_fast"
+            onclick="selectWritingStyle('concise_fast', this)">
             <div class="sc-title"><span>简洁快节奏</span><span class="style-tag">干练</span></div>
             <div class="sc-desc">文字精炼、动作推进快，仍保持画面感与节奏张力。</div>
           </div>
@@ -584,13 +599,13 @@
 
         <div class="section-label">✍️ 自定义文风（可选，优先体现）</div>
         <textarea id="custom-writing-style" class="field-input" rows="2"
-          placeholder="可选：填写额外文风要求（例如：模仿某作家的笔触、多写心理描写、偏好冷峻写实基调）"
-          oninput="onCustomWritingStyleInput()"></textarea>
+          placeholder="可选：填写额外文风要求（例如：模仿某作家的笔触、多写心理描写、偏好冷峻写实基调）" oninput="onCustomWritingStyleInput()"></textarea>
 
         <div class="section-label">📏 单回合剧情篇幅偏好</div>
         <div class="seg-row seg-row-3">
           <button class="seg-btn" type="button" id="len-short" onclick="setStoryLength('short')">短（350-500字）</button>
-          <button class="seg-btn active" type="button" id="len-medium" onclick="setStoryLength('medium')">中（600-900字）</button>
+          <button class="seg-btn active" type="button" id="len-medium"
+            onclick="setStoryLength('medium')">中（600-900字）</button>
           <button class="seg-btn" type="button" id="len-long" onclick="setStoryLength('long')">长（1000-1400字）</button>
         </div>
 
@@ -603,7 +618,8 @@
         <div class="section-label">🔞 内容分级</div>
         <label class="mem-item adult-toggle-card" for="adult-mode-toggle">
           <div class="adult-toggle-text">
-            <div class="adult-toggle-title">成人内容（18+） <span id="adult-mode-status-tag" class="adult-status-tag">已关闭</span></div>
+            <div class="adult-toggle-title">成人内容（18+） <span id="adult-mode-status-tag"
+                class="adult-status-tag">已关闭</span></div>
             <div class="adult-toggle-desc">默认关闭。开启后需确认已年满18岁，剧情自然发展时允许描写成年角色之间自愿的亲密或性内容（严禁未成年人与非自愿内容）。</div>
           </div>
           <span class="switch-control">
@@ -614,9 +630,12 @@
         <div id="adult-explicitness-panel" class="adult-explicitness-panel" style="display:none;">
           <div class="section-label" style="margin-top:8px;">露骨程度</div>
           <div class="seg-row">
-            <button class="seg-btn" type="button" id="adult-level-subtle-btn" onclick="setAdultExplicitness('subtle')">含蓄</button>
-            <button class="seg-btn active" type="button" id="adult-level-direct-btn" onclick="setAdultExplicitness('direct')">直白</button>
-            <button class="seg-btn" type="button" id="adult-level-explicit-btn" onclick="setAdultExplicitness('explicit')">露骨（最开放）</button>
+            <button class="seg-btn" type="button" id="adult-level-subtle-btn"
+              onclick="setAdultExplicitness('subtle')">含蓄</button>
+            <button class="seg-btn active" type="button" id="adult-level-direct-btn"
+              onclick="setAdultExplicitness('direct')">直白</button>
+            <button class="seg-btn" type="button" id="adult-level-explicit-btn"
+              onclick="setAdultExplicitness('explicit')">露骨（最开放）</button>
           </div>
           <div id="adult-explicitness-hint" class="helper-text" style="margin-top:6px;"></div>
         </div>
@@ -635,10 +654,14 @@
         <button class="close-btn" type="button" onclick="closeOverlay('wb-action-overlay')">取消</button>
       </div>
       <div class="modal-body wb-action-body">
-        <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('edit')">✏️ 编辑世界书设定</button>
-        <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('duplicate')">📋 复制为新世界书</button>
-        <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('export')">📤 导出为 JSON 文件</button>
-        <button type="button" class="danger-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('delete')">🗑️ 删除这部世界书</button>
+        <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('edit')">✏️
+          编辑世界书设定</button>
+        <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('duplicate')">📋
+          复制为新世界书</button>
+        <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('export')">📤 导出为
+          JSON 文件</button>
+        <button type="button" class="danger-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('delete')">🗑️
+          删除这部世界书</button>
       </div>
     </div>
   </div>
@@ -664,7 +687,8 @@
       </div>
       <div class="modal-body">
         <div class="seg-row seg-row-3" style="margin-top:0;">
-          <button class="seg-btn active" type="button" id="sim-tab-npcs" onclick="switchWorldSimTab('npcs')">👥 角色</button>
+          <button class="seg-btn active" type="button" id="sim-tab-npcs" onclick="switchWorldSimTab('npcs')">👥
+            角色</button>
           <button class="seg-btn" type="button" id="sim-tab-quests" onclick="switchWorldSimTab('quests')">📋 任务</button>
           <button class="seg-btn" type="button" id="sim-tab-map" onclick="switchWorldSimTab('map')">🗺️ 地图</button>
         </div>
@@ -705,7 +729,7 @@
         <!-- 标签1：记忆管理 -->
         <div id="mem-pane-manage">
           <div class="quick-chips" id="mem-filter-chips">
-            <button class="chip-btn" type="button" style="background:var(--accent);color:#fff;"
+            <button class="chip-btn" type="button" style="background:var(--accent);color:var(--accent-ink);"
               onclick="filterMemories('全部', this)">全部</button>
             <button class="chip-btn" type="button" onclick="filterMemories('置顶永久', this)">📌 置顶永久</button>
             <button class="chip-btn" type="button" onclick="filterMemories('核心造物', this)">⚡ 核心造物</button>
@@ -780,12 +804,15 @@
           <div class="section-label" style="margin-top:4px;">性格</div>
           <input id="persona-personality-input" class="field-input" placeholder="例如：冷静克制，重情义，对未知事物充满好奇">
           <div class="section-label" style="margin-top:4px;">背景</div>
-          <textarea id="persona-background-input" class="field-input" rows="2" placeholder="例如：曾经做过夜班电台记者，擅长察言观色"></textarea>
+          <textarea id="persona-background-input" class="field-input" rows="2"
+            placeholder="例如：曾经做过夜班电台记者，擅长察言观色"></textarea>
           <div class="section-label" style="margin-top:4px;">简短备注（可选）</div>
           <input id="persona-note-input" class="field-input" placeholder="例如：随身总带着一枚旧铜币">
           <div style="display:flex;gap:8px;margin-top:6px;">
-            <button id="persona-save-btn" type="button" class="primary-btn" style="flex:1;" onclick="savePersonaFromForm()">新建并保存角色卡</button>
-            <button id="persona-cancel-edit-btn" type="button" class="secondary-btn" style="display:none;" onclick="resetPersonaForm()">取消编辑</button>
+            <button id="persona-save-btn" type="button" class="primary-btn" style="flex:1;"
+              onclick="savePersonaFromForm()">新建并保存角色卡</button>
+            <button id="persona-cancel-edit-btn" type="button" class="secondary-btn" style="display:none;"
+              onclick="resetPersonaForm()">取消编辑</button>
           </div>
         </div>
       </div>
@@ -793,7 +820,8 @@
   </div>
 
   <!-- 新开局选择主角弹窗 -->
-  <div id="new-game-persona-overlay" class="overlay" onclick="if(event.target===this)closeOverlay('new-game-persona-overlay')">
+  <div id="new-game-persona-overlay" class="overlay"
+    onclick="if(event.target===this)closeOverlay('new-game-persona-overlay')">
     <div class="modal-sheet">
       <div class="modal-head">
         <div>
@@ -806,7 +834,8 @@
         <div class="section-label" style="margin-top:0;">选择本次游玩的身份</div>
         <div id="new-game-persona-choices" class="persona-choices"></div>
 
-        <button type="button" class="secondary-btn" style="width:100%;margin-top:8px;" onclick="toggleInlinePersonaCreate()">➕ 现场新建一个角色卡</button>
+        <button type="button" class="secondary-btn" style="width:100%;margin-top:8px;"
+          onclick="toggleInlinePersonaCreate()">➕ 现场新建一个角色卡</button>
         <div id="inline-persona-panel" class="settings-card" style="display:none;margin-top:8px;">
           <div class="wb-grid-2">
             <input id="inline-persona-name" class="field-input" placeholder="角色名字 *">
@@ -815,13 +844,15 @@
           <input id="inline-persona-appearance" class="field-input" placeholder="外貌简述">
           <input id="inline-persona-personality" class="field-input" placeholder="性格特征">
           <textarea id="inline-persona-background" class="field-input" rows="2" placeholder="出身背景"></textarea>
-          <button type="button" class="secondary-btn" style="width:100%;" onclick="saveInlinePersonaAndSelect()">保存并选中该角色卡</button>
+          <button type="button" class="secondary-btn" style="width:100%;"
+            onclick="saveInlinePersonaAndSelect()">保存并选中该角色卡</button>
         </div>
 
         <div class="section-label">存档名称（可选）</div>
         <input id="new-game-save-name" class="field-input" placeholder="留空则自动命名，例如：二周目探索">
 
-        <button type="button" class="primary-btn" style="width:100%;margin-top:8px;" onclick="confirmStartNewGameWithPersona()">🚀 开始推演</button>
+        <button type="button" class="primary-btn" style="width:100%;margin-top:8px;"
+          onclick="confirmStartNewGameWithPersona()">🚀 开始推演</button>
       </div>
     </div>
   </div>
@@ -837,14 +868,16 @@
         <button class="close-btn" type="button" onclick="closeOverlay('saves-overlay')">关闭</button>
       </div>
       <div class="modal-body">
-        <button type="button" class="primary-btn" style="width:100%;margin-bottom:12px;" onclick="startNewSaveFromSavesModal()">＋ 新建存档（可选角色卡）</button>
+        <button type="button" class="primary-btn" style="width:100%;margin-bottom:12px;"
+          onclick="startNewSaveFromSavesModal()">＋ 新建存档（可选角色卡）</button>
         <div id="saves-modal-list" class="saves-list"></div>
       </div>
     </div>
   </div>
 
   <!-- NPC 角色一对一私聊弹窗 -->
-  <div id="npc-chat-overlay" class="overlay npc-chat-overlay" onclick="if(event.target===this)closeOverlay('npc-chat-overlay')">
+  <div id="npc-chat-overlay" class="overlay npc-chat-overlay"
+    onclick="if(event.target===this)closeOverlay('npc-chat-overlay')">
     <div class="modal-sheet npc-chat-sheet" role="dialog" aria-modal="true" aria-labelledby="npc-chat-title">
       <div class="modal-head npc-chat-head">
         <div style="display:flex;align-items:center;gap:10px;min-width:0;">
@@ -860,8 +893,10 @@
       <div id="npc-chat-error" class="inline-error-box" style="display:none;margin:8px 14px 0;"></div>
       <div id="npc-chat-messages" class="npc-chat-messages"></div>
       <div class="npc-chat-inputbar">
-        <textarea id="npc-chat-input" class="field-input npc-chat-textarea" rows="1" placeholder="私下对 TA 说点什么…"></textarea>
-        <button id="npc-chat-send-btn" type="button" class="primary-btn npc-chat-send-btn" onclick="handleSendNpcPrivateChat()">发送</button>
+        <textarea id="npc-chat-input" class="field-input npc-chat-textarea" rows="1"
+          placeholder="私下对 TA 说点什么…"></textarea>
+        <button id="npc-chat-send-btn" type="button" class="primary-btn npc-chat-send-btn"
+          onclick="handleSendNpcPrivateChat()">发送</button>
       </div>
     </div>
   </div>
@@ -873,7 +908,8 @@
       <div class="image-viewer-head">
         <strong id="image-viewer-title">图片预览</strong>
         <div style="display:flex;gap:8px;align-items:center;">
-          <button id="image-viewer-save-btn" type="button" class="mini-btn primary-mini" onclick="saveCurrentViewerImage()">💾 保存图片</button>
+          <button id="image-viewer-save-btn" type="button" class="mini-btn primary-mini"
+            onclick="saveCurrentViewerImage()">💾 保存图片</button>
           <button type="button" class="close-btn" onclick="closeOverlay('image-viewer-overlay')">关闭</button>
         </div>
       </div>
@@ -883,7 +919,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.11.1"></script>
+  <script src="app.js?v=1.12.0"></script>
 </body>
 
 </html>

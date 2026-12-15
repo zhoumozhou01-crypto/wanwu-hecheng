@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.11.1";
+  var APP_VERSION = "1.12.0";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var HEADER_COLLAPSED_STORAGE_KEY = "synth_earth_header_collapsed";
   var FULLSCREEN_PREF_STORAGE_KEY = "synth_earth_fullscreen_pref";

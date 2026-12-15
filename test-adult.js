@@ -78,7 +78,7 @@ var EXPECTED_ADULT_BLOCK = [
 async function runAdultTests() {
   // 1. 默认关闭，且确认文案常量准确
   (function testDefaultOff() {
-    assert.strictEqual(app.APP_VERSION, "1.11.1");
+    assert.strictEqual(app.APP_VERSION, "1.12.0");
     app.clearMemoryStore();
     app.loadApiConfig();
     var cfg = app.getApiConfig();

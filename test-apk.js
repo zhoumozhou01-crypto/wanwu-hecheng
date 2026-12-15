@@ -128,9 +128,9 @@ Object.defineProperty(global, "navigator", {
 var app = require("./app.js");
 
 async function runApkTests() {
-  // 1. 版本保持 1.11.1 且 CSS 安全区兼容变量存在
+  // 1. 版本保持 1.12.0 且 CSS 安全区兼容变量存在
   (function testVersionAndCssSafeArea() {
-    assert.strictEqual(app.APP_VERSION, "1.11.1", "版本号应为 1.11.1");
+    assert.strictEqual(app.APP_VERSION, "1.12.0", "版本号应为 1.12.0");
     var css = fs.readFileSync(path.join(__dirname, "style.css"), "utf8");
     assert(css.indexOf("var(--wanwu-safe-top, 0px)") !== -1, "CSS 应兼容 --wanwu-safe-top");
     assert(css.indexOf("var(--wanwu-safe-bottom, 0px)") !== -1, "CSS 应兼容 --wanwu-safe-bottom");
