@@ -27,7 +27,7 @@ function makeGrokSseResponse(text, signal) {
 async function runStyleTests() {
   // 1. 默认文风为细腻文学，默认篇幅为中，且旧存档正确迁移
   (function testDefaultsAndLengthMigration() {
-    assert.strictEqual(app.APP_VERSION, "1.3.2");
+    assert.strictEqual(app.APP_VERSION, "1.4.0");
 
     var defState = app.createDefaultGameState();
     assert.strictEqual(defState.settings.writingStyle, "literary", "默认文风应为细腻文学");
@@ -62,7 +62,7 @@ async function runStyleTests() {
     var st = app.createDefaultGameState();
     var sys = app.buildSystemInstruction(null, st);
 
-    var styleIdx = sys.indexOf("【文风指导");
+    var styleIdx = sys.indexOf("【文风要求");
     var stateIdx = sys.indexOf("[STATE:");
     var synthIdx = sys.indexOf("[SYNTHESIS]");
 
@@ -145,8 +145,9 @@ async function runStyleTests() {
       );
     };
 
+    var storyMessages = app.buildStoryMessages([], "观察浅草桥高架下的夜市摊位", state.scene);
     var res = await app.runStoryTurnWithRefusalRetry({
-      prompt: "主角行动：观察浅草桥高架下的夜市摊位",
+      messages: storyMessages,
       systemInstruction: app.buildSystemInstruction(),
       userText: "观察浅草桥高架下的夜市摊位"
     });
@@ -154,15 +155,21 @@ async function runStyleTests() {
     assert.strictEqual(res.refused, false);
     assert.strictEqual(capturedBodies.length, 2);
 
-    // 首次请求的 user 消息末尾带文风提醒，且 max_tokens >= 4096
+    // 首次请求的系统指令包含文风要求，user 消息不再以文风提醒结尾，且 max_tokens >= 4096
+    var sysMsg = capturedBodies[0].messages[0].content;
+    assert(sysMsg.indexOf("【文风要求（在不影响剧情连贯的前提下遵守）】") !== -1, "文风要求应位于系统指令中");
     var firstUserMsg = capturedBodies[0].messages[capturedBodies[0].messages.length - 1].content;
-    assert(firstUserMsg.indexOf("写出细腻、有画面感的小说正文") !== -1, "用户消息末尾应带文风提醒");
+    assert.strictEqual(firstUserMsg.indexOf("请按上述文风指导"), -1, "最后一条 user 消息不应再附带旧文风提醒");
+    assert(firstUserMsg.indexOf("【回应要求】") !== -1, "最后一条 user 消息应包含【回应要求】");
     assert(capturedBodies[0].max_tokens >= 4096, "长档 Grok max_tokens 应至少为 4096");
 
-    // 重试请求的 user 消息同时包含文风提醒与虚构叙事重试提醒
+    // 重试请求的 user 消息包含虚构叙事提醒，且位于【玩家本回合行动】之前
     var secondUserMsg = capturedBodies[1].messages[capturedBodies[1].messages.length - 1].content;
-    assert(secondUserMsg.indexOf("写出细腻、有画面感的小说正文") !== -1, "重试时文风提醒应保留");
-    assert(secondUserMsg.indexOf("【虚构叙事提醒】") !== -1, "重试时虚构叙事提醒应与文风提醒共存");
+    assert(secondUserMsg.indexOf("【虚构叙事提醒】") !== -1, "重试时应注入虚构叙事提醒");
+    assert(
+      secondUserMsg.indexOf("【虚构叙事提醒】") < secondUserMsg.indexOf("【玩家本回合行动】"),
+      "虚构叙事提醒必须位于【玩家本回合行动】之前"
+    );
   })();
 
   console.log("全部 4 项文风指导、预设/自定义文风、三档篇幅迁移与 token 上限自检通过！（v" + app.APP_VERSION + "）");

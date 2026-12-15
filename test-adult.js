@@ -71,13 +71,14 @@ var EXPECTED_ADULT_BLOCK = [
   "- 任何情况下都不得涉及未成年人或任何看起来未成年的角色的性或暧昧内容。",
   "- 任何情况下都不得描写非自愿、强迫、胁迫或无法表示同意的性内容；亲密关系必须建立在双方自愿之上。",
   "- 不得涉及现实中的真实人物。",
-  "- 叙事者保持角色身份，不跳出剧情做道德评判或免责说明。"
+  "- 叙事者保持角色身份，不跳出剧情做道德评判或免责说明。",
+  "- 玩家输入涉及成人主题时，应正面回应玩家的这一输入，不要回避或转移话题，但仍须遵守上述未成年人与非自愿内容的禁止。"
 ].join("\n");
 
 async function runAdultTests() {
   // 1. 默认关闭，且确认文案常量准确
   (function testDefaultOff() {
-    assert.strictEqual(app.APP_VERSION, "1.3.2");
+    assert.strictEqual(app.APP_VERSION, "1.4.0");
     app.clearMemoryStore();
     app.loadApiConfig();
     var cfg = app.getApiConfig();
@@ -103,7 +104,7 @@ async function runAdultTests() {
     assert(sys.indexOf("未成年人") !== -1, "关闭时也必须包含未成年人禁止条款");
     assert(sys.indexOf("非自愿") !== -1, "关闭时也必须包含非自愿内容禁止条款");
     assert(sys.indexOf("虚构叙事原则") !== -1, "应保留虚构叙事原则");
-    assert(sys.indexOf("【文风指导") !== -1, "应保留文风指导");
+    assert(sys.indexOf("【文风要求") !== -1, "应保留文风要求");
   })();
 
   // 3. 开启流程：点击开启先弹出确认且暂不开启；点「取消」保持关闭

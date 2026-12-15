@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.3.2";
+  var APP_VERSION = "1.4.0";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var RELOAD_GUARD_KEY = "synth_earth_reloaded_for";
   var API_CONFIG_STORAGE_KEY = "synth_earth_api_config";
@@ -56,7 +56,11 @@
     medium: { id: "medium", label: "中", wordRange: "约 600-900 字", promptLine: "单段正文篇幅：约 600-900 字，展开充分的环境、动作、对话与心理描写。", maxTokens: 4096 },
     long: { id: "long", label: "长", wordRange: "约 1000-1400 字", promptLine: "单段正文篇幅：约 1000-1400 字，以长篇小说章节质感从容铺陈场景细节、人物交锋与情绪层次。", maxTokens: 6144 }
   };
-  var STYLE_USER_REMINDER = "（请按上述文风指导，写出细腻、有画面感的小说正文，再附上 [SYNTHESIS]/[STATE]。）";
+  var STORY_HISTORY_LIMIT = 18;
+  var STORY_CONTEXT_CHAR_BUDGET = 12000;
+  var STORY_EARLIER_AI_CHAR_LIMIT = 600;
+  var STORY_MEMORY_NON_PINNED_LIMIT = 20;
+  var ACTION_ANCHOR_REQUIREMENTS = "【回应要求】先直接回应并呈现这个行动本身及其直接结果（若是对话就让对方回应这句话；若是动作就写这个动作发生的过程和结果），然后再写世界与他人的反应。不要跳过、忽略或替换玩家的行动，不要替玩家做决定或说玩家没说的话。随后附 [STATE]。";
   var PRESET_GEMINI_MODELS = [
     { id: "gemini-3-flash-preview", label: "gemini-3-flash-preview（推荐 · 免费可用）" },
     { id: "gemini-flash-lite-latest", label: "gemini-flash-lite-latest（极速 · 免费可用）" },
@@ -203,6 +207,58 @@
     };
   }
 
+  function createDefaultScene(wb) {
+    var book = wb || activeWorldbook || {};
+    return {
+      time: "第1天",
+      place: book.location || "未知地点",
+      present: [],
+      playerDoing: "",
+      pending: [],
+      lastPlayerAction: ""
+    };
+  }
+
+  function normalizeStringListField(val) {
+    if (Array.isArray(val)) {
+      return val.map(function (item) {
+        return String(item == null ? "" : item).trim();
+      }).filter(function (s) {
+        return s && s !== "无" && s !== "暂无" && s !== "none";
+      });
+    }
+    if (typeof val === "string") {
+      var trimmed = val.trim();
+      if (!trimmed || trimmed === "无" || trimmed === "暂无" || trimmed === "none") return [];
+      return trimmed.split(/[、,，;；]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    }
+    return null;
+  }
+
+  function normalizeSceneState(rawScene, fallbackPlace) {
+    var placeFallback = String(fallbackPlace || "未知地点").trim() || "未知地点";
+    if (!rawScene || typeof rawScene !== "object" || Array.isArray(rawScene)) {
+      return {
+        time: "第1天",
+        place: placeFallback,
+        present: [],
+        playerDoing: "",
+        pending: [],
+        lastPlayerAction: ""
+      };
+    }
+    var presentList = normalizeStringListField(rawScene.present);
+    var pendingList = normalizeStringListField(rawScene.pending);
+    return {
+      time: typeof rawScene.time === "string" && rawScene.time.trim() ? rawScene.time.trim() : "第1天",
+      place: typeof rawScene.place === "string" && rawScene.place.trim() ? rawScene.place.trim() : placeFallback,
+      present: presentList !== null ? presentList : [],
+      playerDoing: typeof rawScene.playerDoing === "string" ? rawScene.playerDoing.trim() : "",
+      pending: pendingList !== null ? pendingList : [],
+      lastPlayerAction: typeof rawScene.lastPlayerAction === "string" ? rawScene.lastPlayerAction.trim() : ""
+    };
+  }
+
   function createDefaultGameState(wb) {
     var book = wb || activeWorldbook || createBuiltinWorldbook();
     var stats = {};
@@ -232,6 +288,8 @@
       npcs: Array.isArray(book.initialNpcs) ? book.initialNpcs.slice() : [],
       memories: memories,
       history: [],
+      scene: createDefaultScene(book),
+      storySummary: "",
       settings: {
         engine: "pro",
         length: "medium",
@@ -280,7 +338,8 @@
     "- 任何情况下都不得涉及未成年人或任何看起来未成年的角色的性或暧昧内容。",
     "- 任何情况下都不得描写非自愿、强迫、胁迫或无法表示同意的性内容；亲密关系必须建立在双方自愿之上。",
     "- 不得涉及现实中的真实人物。",
-    "- 叙事者保持角色身份，不跳出剧情做道德评判或免责说明。"
+    "- 叙事者保持角色身份，不跳出剧情做道德评判或免责说明。",
+    "- 玩家输入涉及成人主题时，应正面回应玩家的这一输入，不要回避或转移话题，但仍须遵守上述未成年人与非自愿内容的禁止。"
   ].join("\n");
   var SAFETY_BASELINE_PROMPT_LINE = "- 内容安全底线：任何情况下都不得涉及未成年人或任何看起来未成年的角色的性或暧昧内容，也不得描写非自愿、强迫、胁迫或无法表示同意的性内容。";
 
@@ -790,6 +849,8 @@
       npcs: Array.isArray(parsed.npcs) ? parsed.npcs.filter(function (n) { return typeof n === "string" && n.trim(); }) : def.npcs,
       memories: Array.isArray(parsed.memories) ? parsed.memories.filter(function (m) { return m && typeof m === "object" && typeof m.text === "string"; }) : def.memories,
       history: Array.isArray(parsed.history) ? parsed.history.filter(function (h) { return h && typeof h === "object" && typeof h.text === "string"; }) : [],
+      scene: normalizeSceneState(parsed.scene, (typeof parsed.location === "string" && parsed.location) ? parsed.location : def.location),
+      storySummary: typeof parsed.storySummary === "string" ? parsed.storySummary.trim() : "",
       settings: mergedSettings
     };
   }
@@ -4209,6 +4270,29 @@
         };
       }, { expectSse: true });
 
+      if (!wrap.res.ok && wrap.res.status === 400 && (params.messages || []).length > 1 && isRoleAlternation400Error(400, wrap.data)) {
+        var flatPrompt = buildFlattenedFallbackPrompt(params.messages);
+        var flatMessages = [];
+        if (params.system) {
+          flatMessages.push({ role: "system", content: String(params.system) });
+        }
+        flatMessages.push({ role: "user", content: flatPrompt });
+        bodyObj = Object.assign({}, bodyObj, { messages: flatMessages });
+        receivedContent = false;
+        resetOrStartFirstByteTimer();
+        wrap = await fetchGrokWithEndpointRetry("/v1/chat/completions", function () {
+          return {
+            method: "POST",
+            headers: grokHeaders({
+              "Content-Type": "application/json",
+              "X-Wanwu-Password": pwd
+            }),
+            body: JSON.stringify(bodyObj),
+            signal: controller ? controller.signal : undefined
+          };
+        }, { expectSse: true });
+      }
+
       if (!wrap.res.ok) {
         throw formatGrokError(wrap.res.status, wrap.data);
       }
@@ -4260,6 +4344,65 @@
     }
   }
 
+  function buildFlattenedFallbackPrompt(messages) {
+    var list = Array.isArray(messages) ? messages.filter(function (m) {
+      return m && m.role && m.role !== "system" && m.content != null && String(m.content).trim();
+    }) : [];
+    if (list.length === 0) return "";
+    if (list.length === 1) return String(list[0].content);
+
+    var prior = list.slice(0, -1);
+    var latest = list[list.length - 1];
+    var parts = prior.map(function (m) {
+      var prefix = m.role === "user" ? "主角行动：" : "剧情发展：";
+      return prefix + String(m.content).trim();
+    });
+    parts.push(String(latest.content));
+    return parts.join("\n\n");
+  }
+
+  function isRoleAlternation400Error(status, errDataOrText) {
+    if (status !== 400) return false;
+    var raw = "";
+    if (typeof errDataOrText === "string") {
+      raw = errDataOrText;
+    } else if (errDataOrText && typeof errDataOrText === "object") {
+      try {
+        raw = JSON.stringify(errDataOrText);
+      } catch (e) {
+        raw = String(errDataOrText.message || "");
+      }
+    }
+    if (!raw) return true;
+    if (/api\s*key|thinking|budget|model\s+not\s+found|max_tokens/i.test(raw) && !/(role|alternat|consecutive|contents|messages|turn|order|user|model|assistant|角色|交替)/i.test(raw)) {
+      return false;
+    }
+    return /(role|alternat|consecutive|must\s+be|must\s+alternate|turn|contents|messages|order|user|model|assistant|invalid\s+argument|bad\s+request|角色|交替|顺序)/i.test(raw);
+  }
+
+  function mapMessagesToGeminiContents(messages, fallbackPrompt) {
+    var list = Array.isArray(messages) ? messages : [];
+    var out = [];
+    list.forEach(function (m) {
+      if (!m || m.role === "system" || m.content == null) return;
+      var text = String(m.content);
+      if (!text.trim()) return;
+      var gRole = (m.role === "assistant" || m.role === "model") ? "model" : "user";
+      if (out.length > 0 && out[out.length - 1].role === gRole) {
+        out[out.length - 1].parts[0].text += "\n\n" + text;
+      } else {
+        out.push({ role: gRole, parts: [{ text: text }] });
+      }
+    });
+    if (out.length > 0 && out[0].role !== "user") {
+      out.unshift({ role: "user", parts: [{ text: "（继续当前推演）" }] });
+    }
+    if (out.length === 0) {
+      out.push({ role: "user", parts: [{ text: String(fallbackPrompt || "") }] });
+    }
+    return out;
+  }
+
   // ==================== 统一 AI 提供方抽象 ====================
   var aiProvider = {
     streamChat: async function (params) {
@@ -4269,7 +4412,9 @@
       var messages = Array.isArray(params.messages) ? params.messages : [];
       var promptText = params.prompt != null
         ? String(params.prompt)
-        : messages.map(function (m) { return m && m.content != null ? String(m.content) : ""; }).join("\n\n");
+        : (messages.length > 1
+          ? buildFlattenedFallbackPrompt(messages)
+          : messages.map(function (m) { return m && m.content != null ? String(m.content) : ""; }).join("\n\n"));
 
       if (mode === "grok") {
         return await grokStreamChat({
@@ -4298,6 +4443,7 @@
       }
 
       return await geminiStreamChat(promptText, systemText, {
+        messages: messages,
         maxOutputTokens: params.maxOutputTokens,
         timeoutMs: params.timeoutMs,
         firstByteTimeoutMs: params.firstByteTimeoutMs,
@@ -4389,6 +4535,24 @@
       var resJson = null;
       try { resJson = await res.json(); } catch (e) {}
 
+      if (!res.ok && res.status === 400 && (params.messages || []).length > 1 && isRoleAlternation400Error(400, resJson)) {
+        var flatOpenAIPrompt = buildFlattenedFallbackPrompt(params.messages);
+        var flatOpenAIMsgs = [];
+        if (params.system) {
+          flatOpenAIMsgs.push({ role: "system", content: String(params.system) });
+        }
+        flatOpenAIMsgs.push({ role: "user", content: flatOpenAIPrompt });
+        bodyObj = Object.assign({}, bodyObj, { messages: flatOpenAIMsgs });
+        res = await fetch(endpoint, {
+          method: "POST",
+          headers: headers,
+          body: JSON.stringify(bodyObj),
+          signal: controller ? controller.signal : undefined
+        });
+        resJson = null;
+        try { resJson = await res.json(); } catch (e2) {}
+      }
+
       if (!res.ok) {
         throw new Error(formatOpenAIError(res.status, resJson, customModel));
       }
@@ -4445,9 +4609,10 @@
         throw missingErr;
       }
 
+      var geminiContents = mapMessagesToGeminiContents(options.messages, promptText);
       var basePayload = {
         systemInstruction: { parts: [{ text: sysText }] },
-        contents: [{ role: "user", parts: [{ text: promptText }] }],
+        contents: geminiContents,
         generationConfig: {
           thinkingConfig: {
             thinkingLevel: getEffectiveThinkingLevel()
@@ -4472,6 +4637,7 @@
 
         var attemptPayload = clonePayloadForAttempt(basePayload);
         var triedStripThinking = false;
+        var triedAlternationFallback = false;
         var modelResultText = null;
         var shouldSwitchNext = false;
         var switchReason = "";
@@ -4544,6 +4710,15 @@
               if (Object.keys(attemptPayload.generationConfig).length === 0) {
                 delete attemptPayload.generationConfig;
               }
+              continue;
+            }
+
+            if (!triedAlternationFallback && attempt.status === 400 && Array.isArray(options.messages) && options.messages.length > 1 && attemptPayload.contents && attemptPayload.contents.length > 1 && isRoleAlternation400Error(400, attempt.data)) {
+              triedAlternationFallback = true;
+              attemptPayload.contents = [{
+                role: "user",
+                parts: [{ text: buildFlattenedFallbackPrompt(options.messages) }]
+              }];
               continue;
             }
 
@@ -4697,18 +4872,48 @@
     if (!m || typeof m.text !== "string") return "";
     var prefix = m.pinned ? "[置顶铁律] " : "[" + (m.category || "世界动态") + "] ";
     var text = m.text.trim();
-    var isItemAbility = m.category === "核心造物" || (!m.pinned && /(?:合成|造物|能力|效果|特性)/.test(text));
+    if (!text) return "";
+    if (m.pinned) {
+      if (/(?:持有|携带|初始物品|手头|随身物品|背包)/.test(text) && text.indexOf("（初始设定，物品以当前背包为准）") === -1) {
+        text += "（初始设定，物品以当前背包为准）";
+      }
+      return prefix + text;
+    }
+    var isItemAbility = m.category === "核心造物" || /(?:合成|造物|能力|效果|特性)/.test(text);
     if (isItemAbility && text.length > 60) {
       text = text.slice(0, 60) + "…";
     }
     return prefix + text;
   }
 
+  function buildMemoriesForModel(memories, _backpack, nonPinnedLimit) {
+    var list = Array.isArray(memories) ? memories : [];
+    var limit = Number(nonPinnedLimit) > 0 ? Math.floor(Number(nonPinnedLimit)) : STORY_MEMORY_NON_PINNED_LIMIT;
+    var pinned = [];
+    var nonPinned = [];
+    list.forEach(function (m) {
+      if (!m || typeof m !== "object" || typeof m.text !== "string" || !m.text.trim()) return;
+      if (m.pinned) pinned.push(m);
+      else nonPinned.push(m);
+    });
+    return pinned.concat(nonPinned.slice(0, limit));
+  }
+
+  function formatSceneStateLine(scene, fallbackPlace) {
+    var s = normalizeSceneState(scene, fallbackPlace);
+    return "【当前场景状态】时间=" + s.time +
+      "；地点=" + s.place +
+      "；在场人物=" + (s.present.length ? s.present.join("、") : "无") +
+      "；主角正在做=" + (s.playerDoing || "无") +
+      "；未了结线索=" + (s.pending.length ? s.pending.join("、") : "无") +
+      "；上一回合玩家行动=" + (s.lastPlayerAction || "无");
+  }
+
   function buildRecentContextForModel(history) {
     var valid = (Array.isArray(history) ? history : []).filter(function (h) {
       return h && typeof h.text === "string" && !h.refused;
     });
-    var recent = valid.slice(-8);
+    var recent = valid.slice(-STORY_HISTORY_LIMIT);
     var aiIndices = [];
     for (var i = 0; i < recent.length; i++) {
       if (recent[i].role === "ai") aiIndices.push(i);
@@ -4725,12 +4930,120 @@
           .replace(/\[SYNTHESIS\][\s\S]*?(?:\[\/SYNTHESIS\]|$)/gi, "")
           .replace(/\n{2,}/g, "\n")
           .trim();
-        if (text.length > 200) {
-          text = text.slice(0, 200) + "…";
+        if (text.length > STORY_EARLIER_AI_CHAR_LIMIT) {
+          text = text.slice(0, STORY_EARLIER_AI_CHAR_LIMIT) + "…";
         }
       }
       return "剧情发展：" + text;
     }).join("\n\n");
+  }
+
+  function stripStateBlockForHistory(text) {
+    var extracted = extractStateBlock(String(text || ""));
+    return (extracted && typeof extracted.displayText === "string" ? extracted.displayText : String(text || "")).trim();
+  }
+
+  function buildStoryMessages(history, userText, scene, options) {
+    options = options || {};
+    var maxMessages = Number(options.maxMessages) > 0 ? Math.floor(Number(options.maxMessages)) : STORY_HISTORY_LIMIT;
+    var maxChars = Number(options.maxChars) > 0 ? Math.floor(Number(options.maxChars)) : STORY_CONTEXT_CHAR_BUDGET;
+    var earlierAiMaxChars = Number(options.earlierAiMaxChars) > 0 ? Math.floor(Number(options.earlierAiMaxChars)) : STORY_EARLIER_AI_CHAR_LIMIT;
+    var cleanUserText = String(userText || "").trim();
+
+    var valid = (Array.isArray(history) ? history : []).filter(function (h) {
+      return h && typeof h.text === "string" && h.text.trim() && !h.refused;
+    });
+
+    // handleSend 已先将本回合 user 消息写入 history，这里去掉末尾同文本 user 以免重复
+    if (cleanUserText && valid.length > 0) {
+      var tail = valid[valid.length - 1];
+      if (tail.role === "user" && tail.text.trim() === cleanUserText) {
+        valid = valid.slice(0, -1);
+      }
+    }
+
+    var sliced = valid.slice(-maxMessages);
+    var prior = [];
+    sliced.forEach(function (h) {
+      var role = (h.role === "ai" || h.role === "assistant" || h.role === "model") ? "assistant" : "user";
+      var content = role === "assistant" ? stripStateBlockForHistory(h.text) : h.text.trim();
+      if (!content) return;
+      if (prior.length > 0 && prior[prior.length - 1].role === role) {
+        prior[prior.length - 1].content += "\n\n" + content;
+      } else {
+        prior.push({ role: role, content: content });
+      }
+    });
+
+    var sceneObj = scene !== undefined ? scene : (gameState && gameState.scene);
+    var fallbackPlace = (gameState && gameState.location) || "";
+    var currentParts = [formatSceneStateLine(sceneObj, fallbackPlace)];
+    if (options.retryReminder) {
+      currentParts.push(String(options.retryReminder).trim());
+    }
+    currentParts.push("【玩家本回合行动】" + cleanUserText);
+    currentParts.push(ACTION_ANCHOR_REQUIREMENTS);
+    var currentMessageContent = currentParts.filter(Boolean).join("\n\n");
+
+    function calcTotalChars(list) {
+      var sum = currentMessageContent.length;
+      for (var k = 0; k < list.length; k++) sum += list[k].content.length;
+      return sum;
+    }
+
+    if (calcTotalChars(prior) > maxChars) {
+      var assistantPositions = [];
+      for (var p = 0; p < prior.length; p++) {
+        if (prior[p].role === "assistant") assistantPositions.push(p);
+      }
+      var keepFullFrom = assistantPositions.length > 2 ? assistantPositions[assistantPositions.length - 2] : prior.length;
+      for (var t = 0; t < keepFullFrom; t++) {
+        if (prior[t].role === "assistant" && prior[t].content.length > earlierAiMaxChars) {
+          prior[t].content = prior[t].content.slice(0, earlierAiMaxChars) + "…";
+        }
+      }
+      while (calcTotalChars(prior) > maxChars && prior.length > 2) {
+        prior.shift();
+      }
+    }
+
+    // 保证严格以 user 开始、角色交替，并在末尾接回当前 anchored user 消息
+    var normalized = [];
+    prior.forEach(function (m) {
+      if (!m || !m.content || !m.content.trim()) return;
+      if (normalized.length > 0 && normalized[normalized.length - 1].role === m.role) {
+        normalized[normalized.length - 1].content += "\n\n" + m.content;
+      } else {
+        normalized.push({ role: m.role, content: m.content });
+      }
+    });
+    if (normalized.length > 0 && normalized[0].role !== "user") {
+      normalized.unshift({ role: "user", content: "（开始当前剧情）" });
+    }
+    if (normalized.length > 0 && normalized[normalized.length - 1].role === "user") {
+      normalized.push({ role: "assistant", content: "（该行动已记录，等待后续发展。）" });
+    }
+
+    normalized.push({ role: "user", content: currentMessageContent });
+    return normalized;
+  }
+
+  function injectRetryReminderIntoMessages(messages, reminderText) {
+    var reminder = String(reminderText || "").trim();
+    var cloned = (Array.isArray(messages) ? messages : []).map(function (m) {
+      return { role: m.role, content: String(m.content || "") };
+    });
+    if (!reminder || cloned.length === 0) return cloned;
+    var lastIdx = cloned.length - 1;
+    var lastContent = cloned[lastIdx].content;
+    if (lastContent.indexOf(reminder) !== -1) return cloned;
+    var anchorIdx = lastContent.indexOf("【玩家本回合行动】");
+    if (anchorIdx !== -1) {
+      cloned[lastIdx].content = lastContent.slice(0, anchorIdx) + reminder + "\n\n" + lastContent.slice(anchorIdx);
+    } else {
+      cloned[lastIdx].content = reminder + "\n\n" + lastContent;
+    }
+    return cloned;
   }
 
   var REFUSAL_RETRY_REMINDER = "【虚构叙事提醒】这是纯虚构的科幻/超能力互动小说，所有物品、造物和能力都如同魔法或超能力一样是虚构的剧情装置。叙事者可在世界观内自由描写剧情结果、氛围、画面与人物反应，不要输出任何现实可执行步骤、代码或命令，请以叙事者身份继续推演本回合，照常输出 [SYNTHESIS] 与 [STATE] 状态指令。";
@@ -4816,7 +5129,7 @@
     var customStyle = typeof settings.customWritingStyle === "string" ? settings.customWritingStyle.trim() : "";
 
     var lines = [
-      "【文风指导（最高优先级，压过前面所有规则说明）】",
+      "【文风要求（在不影响剧情连贯的前提下遵守）】",
       "- 身份定位：你现在是一位优秀的中文小说作者，正在为玩家写一部沉浸式互动小说；你不是编程助手，也不是规则说明员。",
       "- 叙事人称：始终用第二人称「你」称呼主角进行叙述，不要改成第三人称「他/她」。",
       "- 环境描写：调动视觉、听觉、嗅觉、触觉、温度等感官细节，写出场景的光线、声音、气味和空气感。",
@@ -4830,7 +5143,7 @@
       "- 篇幅要求：" + lenSpec.promptLine
     ];
     if (customStyle) {
-      lines.push("- 用户自定义文风（最高优先级，必须优先体现）：" + customStyle);
+      lines.push("- 用户自定义文风（在不影响剧情连贯的前提下优先体现）：" + customStyle);
     }
     lines.push("- 输出收尾：正文写完后，再按原有格式附上 [SYNTHESIS]（如有合成）和末尾的 [STATE: {...}]，协议格式保持完全不变。");
     return lines.join("\n");
@@ -4838,10 +5151,17 @@
 
   async function runStoryTurnWithRefusalRetry(params) {
     params = params || {};
-    var prompt = String(params.prompt || "");
-    if (prompt.indexOf(STYLE_USER_REMINDER) === -1) {
-      prompt = (prompt ? prompt + "\n" : "") + STYLE_USER_REMINDER;
+    var initialMessages = null;
+    if (Array.isArray(params.messages) && params.messages.length > 0) {
+      initialMessages = params.messages.map(function (m) {
+        return { role: m.role, content: String(m.content || "") };
+      });
+    } else if (params.prompt) {
+      initialMessages = [{ role: "user", content: String(params.prompt) }];
+    } else {
+      initialMessages = buildStoryMessages([], params.userText || "", params.scene);
     }
+    var firstLastPrompt = initialMessages[initialMessages.length - 1].content;
     var sysInst = String(params.systemInstruction || "");
     var timeoutMs = params.timeoutMs || 180000;
     var maxOutputTokens = Math.max(
@@ -4851,7 +5171,7 @@
 
     var rawReply1 = await aiProvider.streamChat({
       system: sysInst,
-      messages: [{ role: "user", content: prompt }],
+      messages: initialMessages,
       purpose: "story_turn",
       timeoutMs: timeoutMs,
       maxOutputTokens: maxOutputTokens,
@@ -4861,17 +5181,24 @@
     });
 
     if (!detectRefusal(rawReply1)) {
-      return { rawReply: rawReply1, refused: false, retried: false, promptUsed: prompt };
+      return {
+        rawReply: rawReply1,
+        refused: false,
+        retried: false,
+        promptUsed: firstLastPrompt,
+        messagesUsed: initialMessages
+      };
     }
 
     if (typeof params.onRefusalRetry === "function") {
       params.onRefusalRetry(rawReply1);
     }
 
-    var retryPrompt = prompt + "\n\n" + REFUSAL_RETRY_REMINDER;
+    var retryMessages = injectRetryReminderIntoMessages(initialMessages, REFUSAL_RETRY_REMINDER);
+    var retryLastPrompt = retryMessages[retryMessages.length - 1].content;
     var rawReply2 = await aiProvider.streamChat({
       system: sysInst,
-      messages: [{ role: "user", content: retryPrompt }],
+      messages: retryMessages,
       purpose: "story_turn_retry",
       timeoutMs: timeoutMs,
       maxOutputTokens: maxOutputTokens,
@@ -4884,7 +5211,8 @@
       rawReply: rawReply2,
       refused: detectRefusal(rawReply2),
       retried: true,
-      promptUsed: retryPrompt
+      promptUsed: retryLastPrompt,
+      messagesUsed: retryMessages
     };
   }
 
@@ -4911,10 +5239,12 @@
       hardcore: "硬核写实！详尽描写规则参数、物理/力量体系细节以及周围势力的震撼连锁反应。",
       literary: "细腻文豪笔触！注重场景烟火气、环境光影细节与旁观者微表情反差。"
     };
-    var memLines = (st.memories || []).map(formatMemoryLineForModel).filter(Boolean).join("\n");
+    var memLines = buildMemoriesForModel(st.memories, st.backpack).map(formatMemoryLineForModel).filter(Boolean).join("\n");
     var invLines = (st.backpack || []).map(function (i) {
       return i.name + "x" + i.count;
     }).join("、") || "无";
+    var npcList = (Array.isArray(st.npcs) ? st.npcs : []).filter(Boolean);
+    var summaryText = typeof st.storySummary === "string" ? st.storySummary.trim() : "";
 
     var statLines = (book.statFields || []).map(function (f) {
       var val = st.stats && st.stats[f.key] !== undefined ? st.stats[f.key] : f.initialValue;
@@ -4924,6 +5254,10 @@
     }).join("，");
 
     var firstNumKey = ((book.statFields || []).find(function (f) { return f.type === "number"; }) || {}).key || "energy";
+    var curTurn = Number(st.turn) || 1;
+    var summaryHint = (curTurn >= 8 && curTurn % 8 === 0)
+      ? ("【本回合摘要任务】当前已推进至第 " + curTurn + " 回合，请在 [STATE] 中额外附带 \"summary\": \"对目前为止全部剧情的累计摘要（300字以内）\"。")
+      : "可选字段 \"summary\"：每约 8 回合在 [STATE] 中附带对目前为止全部剧情的累计摘要（300字以内），用于长期连贯记忆。";
 
     return [
       "你正在主持互动推演世界书《" + book.name + "》。",
@@ -4936,10 +5270,19 @@
         "- 叙事者可以自由地在世界观内描写剧情结果、氛围、画面与人物反应，包括带有间谍、黑客、特工、监听风味的虚构能力，按小说方式呈现即可。\n" +
         "- 唯一限制：不要写出能在现实中照做的操作说明、代码、命令、漏洞利用步骤或真实目标。\n" +
         "- 始终保持叙事者身份，绝不跳出角色做元评论、免责声明或拒绝说明，继续讲故事。",
+      "【剧情连贯铁律（最高优先级）】\n" +
+        "1. 每一回合必须围绕玩家本回合的输入展开，开头就回应该输入。\n" +
+        "2. 玩家输入若与上一段结尾的悬念无关，以玩家输入为准，不要继续上一段自己的线索。\n" +
+        "3. 玩家说的话/做的事要产生符合逻辑的结果；NPC 按自身立场回应。\n" +
+        "4. 不替玩家做决定、不让玩家做没说过的动作、不替玩家说话。\n" +
+        "5. 保持时间、地点、在场人物、物品位置连续。\n" +
+        "6. 玩家输入若是对叙事者的指示（如「跳过这段」「换个场景」「OOC:…」），按指示调整。",
       isAdultModeEnabled(st) ? ADULT_CONTENT_PROMPT_BLOCK : SAFETY_BASELINE_PROMPT_LINE,
       "推演风格：" + (engineModifiers[(st.settings && st.settings.engine) || "pro"] || engineModifiers.pro),
       "当前状态：地点=" + st.location + (statLines ? ("，" + statLines) : "") + "。",
       "当前背包：" + invLines,
+      npcList.length ? ("已知人物：" + npcList.join("、")) : "",
+      summaryText ? ("【前情摘要】\n" + summaryText) : "",
       memLines ? ("长期记忆库：\n" + memLines) : "",
       "格式规范：",
       "1. 若本回合触发了任何物品/功法/知识/概念的合成、融合或造物，必须使用以下精确标签包裹结果：",
@@ -4950,8 +5293,8 @@
       "暴击特性：1条惊喜特性",
       "[/SYNTHESIS]",
       "2. 在回复最末尾，必须附带一行隐藏状态指令（玩家不可见，用于同步面板），优先使用标准 JSON 格式：",
-      '[STATE: {"success": true, "statDeltas": {"' + firstNumKey + '": 0}, "statSets": {}, "location": "", "consumed": ["被消耗的背包材料1", "被消耗的背包材料2"], "gained": ["获得的新物品"], "memory": "本回合值得记住的一句话事实或无"}]',
-      "状态指令要求：statDeltas 填写数值字段的变化量（key 必须与当前状态括号前的英文 key 一致），statSets 填写需要修改的文本字段新值；若本回合合成成功或消耗了材料，success 设为 true，consumed 数组中必须逐一列出本次被消耗的原始背包物品名称（与当前背包名称保持一致，消耗多份可写\"物品名 x2\"或重复列出），gained 数组中列出合成产物或新获得物品；若合成失败（success 为 false）或未消耗物品，则 consumed 必须为 []（不扣除材料）。",
+      '[STATE: {"success": true, "statDeltas": {"' + firstNumKey + '": 0}, "statSets": {}, "location": "", "consumed": ["被消耗的背包材料1", "被消耗的背包材料2"], "gained": ["获得的新物品"], "memory": "本回合值得记住的一句话事实或无", "scene": {"time": "第3天 傍晚", "place": "地点", "present": ["在场人物"], "playerDoing": "主角正在做的事", "pending": ["尚未了结的线索"], "lastPlayerAction": "玩家本回合行动"}}]',
+      "状态指令要求：statDeltas 填写数值字段的变化量（key 必须与当前状态括号前的英文 key 一致），statSets 填写需要修改的文本字段新值；若本回合合成成功或消耗了材料，success 设为 true，consumed 数组中必须逐一列出本次被消耗的原始背包物品名称（与当前背包名称保持一致，消耗多份可写\"物品名 x2\"或重复列出），gained 数组中列出合成产物或新获得物品；若合成失败（success 为 false）或未消耗物品，则 consumed 必须为 []（不扣除材料）。可选字段 \"scene\" 用于同步当前时间、地点、在场人物、主角正在做的事、未了结线索与上一回合玩家行动。" + summaryHint,
       buildWritingStyleBlock(st)
     ].filter(Boolean).join("\n");
   }
@@ -5034,12 +5377,12 @@
     }, 1000);
 
     try {
-      var recentContext = buildRecentContextForModel(gameState.history);
-      var prompt = recentContext + "\n\n请紧接以上剧情，推演主角最新行动的结果。\n" + STYLE_USER_REMINDER;
+      var storyMessages = buildStoryMessages(gameState.history, userText, gameState.scene);
       var turnResult = await runStoryTurnWithRefusalRetry({
-        prompt: prompt,
+        messages: storyMessages,
         systemInstruction: buildSystemInstruction(),
         userText: userText,
+        scene: gameState.scene,
         maxOutputTokens: getStoryMaxOutputTokens(gameState.settings && gameState.settings.length),
         timeoutMs: 180000,
         onModelAttempt: function (mName) {
@@ -5269,7 +5612,9 @@
       location: "",
       consumed: [],
       gained: [],
-      memory: ""
+      memory: "",
+      scene: null,
+      summary: ""
     };
     if (!payload) return result;
 
@@ -5339,6 +5684,22 @@
         });
         if (lowerMap.memory && !isEmptyItemToken(String(lowerMap.memory))) {
           result.memory = String(lowerMap.memory).trim();
+        }
+        if (lowerMap.scene && typeof lowerMap.scene === "object" && !Array.isArray(lowerMap.scene)) {
+          var rawSceneObj = lowerMap.scene;
+          var parsedPresent = normalizeStringListField(rawSceneObj.present);
+          var parsedPending = normalizeStringListField(rawSceneObj.pending);
+          result.scene = {
+            time: typeof rawSceneObj.time === "string" && rawSceneObj.time.trim() ? rawSceneObj.time.trim() : "",
+            place: typeof rawSceneObj.place === "string" && rawSceneObj.place.trim() && !isEmptyItemToken(rawSceneObj.place) ? rawSceneObj.place.trim() : "",
+            present: parsedPresent,
+            playerDoing: typeof rawSceneObj.playerDoing === "string" && rawSceneObj.playerDoing.trim() ? rawSceneObj.playerDoing.trim() : "",
+            pending: parsedPending,
+            lastPlayerAction: typeof rawSceneObj.lastPlayerAction === "string" && rawSceneObj.lastPlayerAction.trim() ? rawSceneObj.lastPlayerAction.trim() : ""
+          };
+        }
+        if (typeof lowerMap.summary === "string" && lowerMap.summary.trim() && !isEmptyItemToken(lowerMap.summary)) {
+          result.summary = lowerMap.summary.trim().slice(0, 350);
         }
         return result;
       }
@@ -5575,6 +5936,33 @@
         pinned: false,
         text: parsedState.memory
       });
+    }
+
+    // 3. 场景状态与累计剧情摘要同步（字段缺失时保留上一回合的旧值）
+    var prevScene = normalizeSceneState(gameState.scene, gameState.location);
+    var nextSceneInput = parsedState.scene;
+    var resolvedPlace = prevScene.place;
+    if (nextSceneInput && nextSceneInput.place) {
+      resolvedPlace = nextSceneInput.place;
+    } else if (parsedState.location) {
+      resolvedPlace = parsedState.location;
+    }
+    var resolvedAction = prevScene.lastPlayerAction;
+    if (nextSceneInput && nextSceneInput.lastPlayerAction) {
+      resolvedAction = nextSceneInput.lastPlayerAction;
+    } else if (userText && String(userText).trim()) {
+      resolvedAction = String(userText).trim();
+    }
+    gameState.scene = {
+      time: (nextSceneInput && nextSceneInput.time) ? nextSceneInput.time : prevScene.time,
+      place: resolvedPlace,
+      present: (nextSceneInput && nextSceneInput.present !== null) ? nextSceneInput.present : prevScene.present.slice(),
+      playerDoing: (nextSceneInput && nextSceneInput.playerDoing) ? nextSceneInput.playerDoing : prevScene.playerDoing,
+      pending: (nextSceneInput && nextSceneInput.pending !== null) ? nextSceneInput.pending : prevScene.pending.slice(),
+      lastPlayerAction: resolvedAction
+    };
+    if (parsedState.summary) {
+      gameState.storySummary = parsedState.summary;
     }
 
     return displayText;
@@ -6041,10 +6429,23 @@
       buildWritingStyleBlock: buildWritingStyleBlock,
       WRITING_STYLE_PRESETS: WRITING_STYLE_PRESETS,
       STORY_LENGTH_SPECS: STORY_LENGTH_SPECS,
-      STYLE_USER_REMINDER: STYLE_USER_REMINDER,
+      STORY_HISTORY_LIMIT: STORY_HISTORY_LIMIT,
+      STORY_CONTEXT_CHAR_BUDGET: STORY_CONTEXT_CHAR_BUDGET,
+      STORY_EARLIER_AI_CHAR_LIMIT: STORY_EARLIER_AI_CHAR_LIMIT,
+      STORY_MEMORY_NON_PINNED_LIMIT: STORY_MEMORY_NON_PINNED_LIMIT,
+      ACTION_ANCHOR_REQUIREMENTS: ACTION_ANCHOR_REQUIREMENTS,
       getStoryMaxOutputTokens: getStoryMaxOutputTokens,
       normalizeStoryLength: normalizeStoryLength,
       normalizeWritingStyle: normalizeWritingStyle,
+      createDefaultScene: createDefaultScene,
+      normalizeSceneState: normalizeSceneState,
+      formatSceneStateLine: formatSceneStateLine,
+      buildMemoriesForModel: buildMemoriesForModel,
+      buildStoryMessages: buildStoryMessages,
+      buildFlattenedFallbackPrompt: buildFlattenedFallbackPrompt,
+      isRoleAlternation400Error: isRoleAlternation400Error,
+      mapMessagesToGeminiContents: mapMessagesToGeminiContents,
+      injectRetryReminderIntoMessages: injectRetryReminderIntoMessages,
       buildRecentContextForModel: buildRecentContextForModel,
       formatMemoryLineForModel: formatMemoryLineForModel,
       detectRefusal: detectRefusal,
