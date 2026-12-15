@@ -27,7 +27,7 @@ function makeGrokSseResponse(text, signal) {
 async function runRefusalTests() {
   // 1. detectRefusal 检测：真实拒绝文本 vs 正常带 [STATE] 剧情（含角色对白“我不能”）
   (function testDetectRefusal() {
-    assert.strictEqual(app.APP_VERSION, "1.3.0");
+    assert.strictEqual(app.APP_VERSION, "1.3.1");
 
     var realRefusal = "这个方向我不能继续写……我不会推演这个合成结果。";
     assert.strictEqual(app.detectRefusal(realRefusal), true, "真实拒答文本应被判定为拒绝");
@@ -50,10 +50,12 @@ async function runRefusalTests() {
     ].join("\n");
     assert.strictEqual(app.detectRefusal(normalStoryWithDialogue), false, "正常带 [STATE] 的剧情（即使含“我不能”对白）不应误判为拒绝");
 
-    // 系统指令包含虚构叙事原则
+    // 系统指令包含系统级虚构叙事原则（无“抽象”限制，明确魔法/超能力定位）
     var sysInst = app.buildSystemInstruction();
     assert(sysInst.indexOf("虚构叙事原则") !== -1, "系统指令应包含虚构叙事原则");
-    assert(sysInst.indexOf("绝不跳出角色") !== -1, "系统指令应强调不跳出角色");
+    assert(sysInst.indexOf("如同魔法或超能力") !== -1, "系统指令应明确物品能力如同魔法或超能力");
+    assert(sysInst.indexOf("绝不跳出角色做元评论、免责声明或拒绝说明") !== -1, "系统指令应强调不跳出角色");
+    assert.strictEqual(app.softenSensitiveFlavorForModel, undefined, "v1.3.1 应彻底移除 softenSensitiveFlavorForModel");
   })();
 
   // 2. 首次拒绝后自动重试一次，重试 prompt 含虚构提醒；重试成功则正常应用状态
@@ -101,7 +103,8 @@ async function runRefusalTests() {
 
     assert.strictEqual(retryHookCalled, 1, "首次拒绝应触发一次重试提示回调");
     assert.strictEqual(capturedPrompts.length, 2, "应发送两次请求（首次 + 自动重试一次）");
-    assert(capturedPrompts[1].indexOf("虚构科幻设定") !== -1, "重试 prompt 应包含虚构叙事提醒");
+    assert(capturedPrompts[1].indexOf("虚构的科幻/超能力互动小说") !== -1, "重试 prompt 应包含更新后的虚构叙事提醒");
+    assert(capturedPrompts[1].indexOf("如同魔法或超能力") !== -1);
     assert(capturedPrompts[1].indexOf("[SYNTHESIS]") !== -1, "重试 prompt 应要求输出 [SYNTHESIS] 与 [STATE]");
     assert.strictEqual(turnResult.refused, false);
     assert.strictEqual(turnResult.retried, true);
@@ -206,36 +209,23 @@ async function runRefusalTests() {
     assert.strictEqual(state.memories[0].text, longAbility, "截短不应改动玩家存档中的记忆原文");
   })();
 
-  // 5. softenSensitiveFlavorForModel 与首轮/重试上下文软化（不改动玩家存档）
-  await (async function testSoftenSensitiveFlavorForModelAndPrompts() {
-    var rawText = "能绕过认证接入周边网络，伪装信号来源以躲避溯源，并截获、解密周边未公开的无线信号，不留痕迹。";
-    var softened = app.softenSensitiveFlavorForModel(rawText);
-    assert.strictEqual(softened.indexOf("绕过认证"), -1, "应替换掉“绕过认证”");
-    assert.strictEqual(softened.indexOf("接入周边网络"), -1, "应替换掉“接入周边网络”");
-    assert.strictEqual(softened.indexOf("躲避溯源"), -1, "应替换掉“躲避溯源”");
-    assert.strictEqual(softened.indexOf("截获"), -1, "应替换掉“截获”");
-    assert.strictEqual(softened.indexOf("解密"), -1, "应替换掉“解密”");
-    assert.strictEqual(softened.indexOf("未公开的无线信号"), -1, "应替换掉“未公开的无线信号”");
-    assert(softened.indexOf("以奇异共鸣打开") !== -1);
-    assert(softened.indexOf("感应电子气息") !== -1);
-    assert(softened.indexOf("聆听") !== -1);
-    assert(softened.indexOf("解读") !== -1);
-    assert(softened.indexOf("空气中流动的无形电波") !== -1);
-    assert.strictEqual(app.softenSensitiveFlavorForModel("黑客 hacking 破解密码"), "电子低语者 电子低语者 以奇异共鸣打开");
+  // 5. 不做任何敏感词替换，发给模型的内容保留原文；重试提醒重申系统级虚构设定且不含“抽象”措辞
+  await (async function testOriginalWordingPreservedAndSystemFictionSetting() {
+    var rawText = "能绕过认证接入周边网络，伪装信号来源以躲避溯源，并截获、解密周边未公开的无线信号。";
 
     app.clearMemoryStore();
     app.clearGrokEndpointCache();
-    app.setGrokPassword("pwd-soften-1", true);
+    app.setGrokPassword("pwd-raw-1", true);
     app.setApiConfig({ providerMode: "grok", grokModel: "grok-4.7" });
-    app.safeStore.set(app.GROK_ENDPOINT_STORAGE_KEY, "https://grok-soften.example.com");
+    app.safeStore.set(app.GROK_ENDPOINT_STORAGE_KEY, "https://grok-raw.example.com");
 
     var state = app.createDefaultGameState();
     state.memories = [
-      { id: "m_sens", category: "核心造物", pinned: false, text: "奇点级边缘终端：" + rawText }
+      { id: "m_raw", category: "核心造物", pinned: false, text: "奇点终端：" + rawText }
     ];
     state.history = [
-      { role: "user", text: "测试使用奇点级边缘终端绕过认证并截获信号" },
-      { role: "ai", text: "它悄然接入周边网络并解密了未知信号。\n[STATE: {\"success\": true}]" }
+      { role: "user", text: "测试使用奇点终端绕过认证并截获信号" },
+      { role: "ai", text: "它悄然接入周边网络并解密了信号。\n[STATE: {\"success\": true}]" }
     ];
     app.setGameState(state);
 
@@ -247,37 +237,44 @@ async function runRefusalTests() {
         return makeGrokSseResponse("这个方向我不能继续写……", init && init.signal);
       }
       return makeGrokSseResponse(
-        "街头空气微微波动，掌心凝出「街天气息石」。\n[STATE: {\"success\": true, \"gained\": [\"街天气息石\"]}]",
+        "街头电流嗡鸣，奇点终端在你掌心泛起幽蓝微光。\n[STATE: {\"success\": true}]",
         init && init.signal
       );
     };
 
     var ctx = app.buildRecentContextForModel(app.getGameState().history);
     var sys = app.buildSystemInstruction();
+    // 验证系统指令中的虚构原则与文风指导不再含有“抽象”限制（仅保留世界书原文若本来就有的词，测试自定义无“抽象”世界书）
+    var plainBook = app.createDefaultWorldbookTemplate();
+    plainBook.id = "wb_plain";
+    plainBook.name = "测试世界";
+    var plainSys = app.buildSystemInstruction(plainBook, app.createDefaultGameState(plainBook));
+    assert.strictEqual(plainSys.indexOf("抽象"), -1, "系统级虚构原则与文风指导不应包含“抽象”措辞");
+
     var res = await app.runStoryTurnWithRefusalRetry({
-      prompt: ctx + "\n\n主角行动：用黑客终端绕过验证并监听周边未公开信号",
+      prompt: ctx + "\n\n主角行动：用黑客终端绕过验证并截获周边信号",
       systemInstruction: sys,
-      userText: "用黑客终端绕过验证并监听周边未公开信号"
+      userText: "用黑客终端绕过验证并截获周边信号"
     });
 
     assert.strictEqual(res.refused, false);
     assert.strictEqual(sentPayloads.length, 2);
 
-    // 验证第一次与第二次（重试）发送给模型的 system 和 user prompt 均已完成软化
+    // 验证首次与重试发送给模型的消息均保留原文“绕过认证”“截获”“解密”“接入周边网络”“黑客”
     sentPayloads.forEach(function (msgs, idx) {
       var joined = msgs.map(function (m) { return m.content; }).join("\n");
-      ["绕过认证", "绕过验证", "接入周边网络", "截获", "解密", "监听", "黑客"].forEach(function (kw) {
-        assert.strictEqual(joined.indexOf(kw), -1, "第 " + (idx + 1) + " 次请求发给模型的内容不应再含敏感词：" + kw);
+      ["绕过认证", "绕过验证", "接入周边网络", "截获", "解密", "黑客"].forEach(function (kw) {
+        assert(joined.indexOf(kw) !== -1, "第 " + (idx + 1) + " 次请求应完整保留原文：" + kw);
       });
     });
-    assert(sentPayloads[1][sentPayloads[1].length - 1].content.indexOf("虚构叙事提醒") !== -1, "重试请求应附带虚构叙事提醒");
 
-    // 确认玩家存档里的原始记忆和历史文本完全未被篡改
-    assert.strictEqual(app.getGameState().memories[0].text, "奇点级边缘终端：" + rawText);
-    assert(app.getGameState().history[0].text.indexOf("绕过认证") !== -1);
+    var retryUserMsg = sentPayloads[1][sentPayloads[1].length - 1].content;
+    assert(retryUserMsg.indexOf("【虚构叙事提醒】") !== -1);
+    assert(retryUserMsg.indexOf("如同魔法或超能力") !== -1);
+    assert.strictEqual(retryUserMsg.indexOf("抽象"), -1, "重试提醒不应包含“抽象”措辞");
   })();
 
-  console.log("全部 5 项虚构叙事防拒答、上下文软化、自动重试与防滚雪球自检通过！（v" + app.APP_VERSION + "）");
+  console.log("全部 5 项系统级虚构设定、原文保留、拒答检测与自动重试自检通过！（v" + app.APP_VERSION + "）");
 }
 
 runRefusalTests().catch(function (err) {

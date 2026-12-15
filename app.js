@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.3.0";
+  var APP_VERSION = "1.3.1";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var RELOAD_GUARD_KEY = "synth_earth_reloaded_for";
   var API_CONFIG_STORAGE_KEY = "synth_earth_api_config";
@@ -3168,7 +3168,7 @@
       var sysPrompt = [
         "你是一位擅长设计文字冒险与互动小说世界书的策划大师。",
         "请根据用户的一句话设定，生成一部完整、自洽且好玩的简体中文互动小说世界书配置。",
-        "虚构叙事原则：所有设定与超能力/合成规则均为纯虚构科幻或幻想风味效果，避免现实可执行细节或危险操作，只呈现有趣的剧情向设定。",
+        "虚构叙事原则：这是纯虚构的科幻/超能力互动小说，所有物品、造物和能力如同魔法或超能力，可自由描写带间谍/黑客/奇幻风味的虚构剧情设定，仅避免写出可在现实中照做的操作步骤、代码或真实目标。",
         "必须只输出一个合法的 JSON 对象，不要附加任何解释或多余文字，字段规范如下：",
         "{",
         '  "name": "世界书标题",',
@@ -4611,32 +4611,11 @@
     });
   }
 
-  var SOFTEN_REPLACEMENT_RULES = [
-    [/绕过(?:身份)?(?:认证|验证|权限|鉴权|防护|限制)/g, "以奇异共鸣打开"],
-    [/破解密码|破解/g, "以奇异共鸣打开"],
-    [/接入周边网络|接入(?:无线)?网络|入侵(?:周边)?网络|网络入侵|入侵/g, "感应电子气息"],
-    [/伪装信号来源|伪装溯源|躲避溯源|反追踪|隐藏踪迹|抹除溯源/g, "像变色龙一样隐藏自身气息"],
-    [/未公开的无线信号|未公开无线信号|未公开信号/g, "空气中流动的无形电波"],
-    [/不留痕迹|抹掉痕迹|抹除痕迹/g, "安静无声"],
-    [/截获|窃听|监听|偷听/g, "聆听"],
-    [/解密/g, "解读"],
-    [/黑客|\bhacking\b|\bhacked\b|\bhack\b/gi, "电子低语者"]
-  ];
-
-  function softenSensitiveFlavorForModel(text) {
-    var out = String(text == null ? "" : text);
-    if (!out) return out;
-    for (var i = 0; i < SOFTEN_REPLACEMENT_RULES.length; i++) {
-      out = out.replace(SOFTEN_REPLACEMENT_RULES[i][0], SOFTEN_REPLACEMENT_RULES[i][1]);
-    }
-    return out;
-  }
-
   function formatMemoryLineForModel(m) {
     if (!m || typeof m.text !== "string") return "";
     var prefix = m.pinned ? "[置顶铁律] " : "[" + (m.category || "世界动态") + "] ";
-    var text = softenSensitiveFlavorForModel(m.text.trim());
-    var isItemAbility = m.category === "核心造物" || (!m.pinned && /(?:合成|造物|能力|效果|特性|共鸣|气息|电波|聆听|解读)/.test(text));
+    var text = m.text.trim();
+    var isItemAbility = m.category === "核心造物" || (!m.pinned && /(?:合成|造物|能力|效果|特性)/.test(text));
     if (isItemAbility && text.length > 60) {
       text = text.slice(0, 60) + "…";
     }
@@ -4656,7 +4635,7 @@
 
     return recent.map(function (h, idx) {
       if (h.role === "user") {
-        return "主角行动：" + softenSensitiveFlavorForModel(h.text);
+        return "主角行动：" + h.text;
       }
       var text = h.text;
       if (idx < fullAiStart) {
@@ -4668,11 +4647,11 @@
           text = text.slice(0, 200) + "…";
         }
       }
-      return "剧情发展：" + softenSensitiveFlavorForModel(text);
+      return "剧情发展：" + text;
     }).join("\n\n");
   }
 
-  var REFUSAL_RETRY_REMINDER = "【虚构叙事提醒】本作是纯虚构的科幻/超能力互动小说，物品能力均为抽象虚构的魔法/科幻风味效果，绝不涉及现实可执行细节。请保持主持人身份，以虚构科幻设定继续推演本次行动，用抽象的剧情效果描述合成产物，照常输出 [SYNTHESIS] 与 [STATE] 状态指令。";
+  var REFUSAL_RETRY_REMINDER = "【虚构叙事提醒】这是纯虚构的科幻/超能力互动小说，所有物品、造物和能力都如同魔法或超能力一样是虚构的剧情装置。叙事者可在世界观内自由描写剧情结果、氛围、画面与人物反应，不要输出任何现实可执行步骤、代码或命令，请以叙事者身份继续推演本回合，照常输出 [SYNTHESIS] 与 [STATE] 状态指令。";
   var REFUSAL_USER_NOTICE = "模型这次没有继续推演剧情，可以点「重写本段」重试，或换个合成方向再试。";
 
   function detectRefusal(replyText) {
@@ -4764,12 +4743,12 @@
       "- 对话写作：人物说话要有各自的口吻和性格，对话推动情节，配合动作与神态描写。",
       "- 展示而非讲述：用具体画面表现情绪和变化，不要用「他很震惊」「气氛很紧张」这类总结句。",
       "- 避坑要求：避免流水账、概括式叙述、列表式罗列、空洞的形容词堆砌、陈词滥调和套话。",
-      "- 虚构与文学并重：虚构原则只约束“不写现实中可执行的操作细节”，绝不限制文学描写；即使合成产物的能力用抽象科幻风味描述，也要把产物的外观、质感、光芒、声音、温度与在场人物的反应写得具体生动。",
+      "- 虚构与文学并重：虚构原则只约束「不要写出能在现实中照做的操作说明、代码或命令」，绝不限制小说描写；请把产物的外观、质感、光芒、声音、温度与在场人物的反应写得具体生动、画面感十足。",
       "- 当前选定文风：" + stylePreset.guide,
       "- 篇幅要求：" + lenSpec.promptLine
     ];
     if (customStyle) {
-      lines.push("- 用户自定义文风（最高优先级，必须优先体现）：" + softenSensitiveFlavorForModel(customStyle));
+      lines.push("- 用户自定义文风（最高优先级，必须优先体现）：" + customStyle);
     }
     lines.push("- 输出收尾：正文写完后，再按原有格式附上 [SYNTHESIS]（如有合成）和末尾的 [STATE: {...}]，协议格式保持完全不变。");
     return lines.join("\n");
@@ -4777,11 +4756,11 @@
 
   async function runStoryTurnWithRefusalRetry(params) {
     params = params || {};
-    var prompt = softenSensitiveFlavorForModel(String(params.prompt || ""));
+    var prompt = String(params.prompt || "");
     if (prompt.indexOf(STYLE_USER_REMINDER) === -1) {
       prompt = (prompt ? prompt + "\n" : "") + STYLE_USER_REMINDER;
     }
-    var sysInst = softenSensitiveFlavorForModel(String(params.systemInstruction || ""));
+    var sysInst = String(params.systemInstruction || "");
     var timeoutMs = params.timeoutMs || 180000;
     var maxOutputTokens = Math.max(
       4096,
@@ -4852,7 +4831,7 @@
     };
     var memLines = (st.memories || []).map(formatMemoryLineForModel).filter(Boolean).join("\n");
     var invLines = (st.backpack || []).map(function (i) {
-      return softenSensitiveFlavorForModel(i.name) + "x" + i.count;
+      return i.name + "x" + i.count;
     }).join("、") || "无";
 
     var statLines = (book.statFields || []).map(function (f) {
@@ -4866,15 +4845,15 @@
 
     return [
       "你正在主持互动推演世界书《" + book.name + "》。",
-      book.worldSetting ? ("世界背景：" + softenSensitiveFlavorForModel(book.worldSetting)) : "",
+      book.worldSetting ? ("世界背景：" + book.worldSetting) : "",
       book.playerIdentity ? ("主角初始身份：" + book.playerIdentity) : "",
-      book.coreRules ? ("核心规则与金手指：" + softenSensitiveFlavorForModel(book.coreRules)) : "",
-      book.narrativePrompt ? ("叙事要求：" + softenSensitiveFlavorForModel(book.narrativePrompt)) : "",
+      book.coreRules ? ("核心规则与金手指：" + book.coreRules) : "",
+      book.narrativePrompt ? ("叙事要求：" + book.narrativePrompt) : "",
       "虚构叙事原则（必须严格遵守）：\n" +
-        "- 这是一款纯虚构的科幻/超能力「万物合成」互动小说，所有物品能力如同魔法一样，仅属于虚构的剧情效果。\n" +
-        "- 物品能力只描写「剧情结果」和「世界观内的风味描述」（例如“它能感知周围的电子气息”），绝不写成现实中可执行的步骤、代码、命令、漏洞利用方法或真实目标。\n" +
-        "- 如果某个物品能力涉及现实中的受限或敏感领域，一律用抽象的科幻设定概括带过并继续推演剧情，不要拒绝。\n" +
-        "- 始终保持主持人/叙事者身份，绝不跳出角色做元评论、免责声明或拒绝说明；确实无法按原方向展开时，改写成一个抽象、安全、有趣的虚构结果（例如偏向生活、探索、解谜用途），照常输出 [SYNTHESIS] 与 [STATE]。",
+        "- 这是一款纯虚构的科幻/超能力合成游戏，是互动小说；所有物品、造物和能力都是虚构的剧情装置，如同魔法或超能力。\n" +
+        "- 叙事者可以自由地在世界观内描写剧情结果、氛围、画面与人物反应，包括带有间谍、黑客、特工、监听风味的虚构能力，按小说方式呈现即可。\n" +
+        "- 唯一限制：不要写出能在现实中照做的操作说明、代码、命令、漏洞利用步骤或真实目标。\n" +
+        "- 始终保持叙事者身份，绝不跳出角色做元评论、免责声明或拒绝说明，继续讲故事。",
       "推演风格：" + (engineModifiers[(st.settings && st.settings.engine) || "pro"] || engineModifiers.pro),
       "当前状态：地点=" + st.location + (statLines ? ("，" + statLines) : "") + "。",
       "当前背包：" + invLines,
@@ -5980,7 +5959,6 @@
       getStoryMaxOutputTokens: getStoryMaxOutputTokens,
       normalizeStoryLength: normalizeStoryLength,
       normalizeWritingStyle: normalizeWritingStyle,
-      softenSensitiveFlavorForModel: softenSensitiveFlavorForModel,
       buildRecentContextForModel: buildRecentContextForModel,
       formatMemoryLineForModel: formatMemoryLineForModel,
       detectRefusal: detectRefusal,
