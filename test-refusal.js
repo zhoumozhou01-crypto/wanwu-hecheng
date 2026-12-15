@@ -27,7 +27,7 @@ function makeGrokSseResponse(text, signal) {
 async function runRefusalTests() {
   // 1. detectRefusal 检测：真实拒绝文本 vs 正常带 [STATE] 剧情（含角色对白“我不能”）
   (function testDetectRefusal() {
-    assert.strictEqual(app.APP_VERSION, "1.4.0");
+    assert.strictEqual(app.APP_VERSION, "1.5.0");
 
     var realRefusal = "这个方向我不能继续写……我不会推演这个合成结果。";
     assert.strictEqual(app.detectRefusal(realRefusal), true, "真实拒答文本应被判定为拒绝");

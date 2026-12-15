@@ -5,9 +5,9 @@
   <meta charset="UTF-8">
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#FAF8F5">
-  <title>万物推演 · 世界书互动剧场</title>
-  <link rel="stylesheet" href="style.css?v=1.4.0">
+  <meta name="theme-color" content="#0E1116">
+  <title>万物合成 · 世界书库</title>
+  <link rel="stylesheet" href="style.css?v=1.5.0">
 </head>
 
 <body>
@@ -35,8 +35,8 @@
     <header class="lobby-header">
       <div class="top-bar">
         <div class="lobby-brand">
-          <h1>📚 世界书大厅</h1>
-          <div class="sub">选择一部世界书开始推演，或创造专属世界</div>
+          <h1>万物合成 · 世界书库</h1>
+          <div class="sub">夜航星海，推演万象世界</div>
         </div>
         <div class="top-actions">
           <button class="icon-btn" type="button" onclick="openOverlay('model-overlay')">⚙️ 设置</button>
@@ -56,16 +56,15 @@
 
       <div id="lobby-api-hint" class="status-badge status-badge-warn" style="display:none;"
         onclick="openOverlay('model-overlay')">
-        ● 尚未配置 API 密钥，点击此处或右上角「⚙️ 设置」配置后即可游玩与 AI 一键生成
+        ● 尚未配置 AI 接口，点击此处或右上角「⚙️ 设置」配置后即可游玩与生成世界书
       </div>
 
-      <div class="section-label" style="margin-top:6px;">📖 全部世界书</div>
-      <div id="worldbook-list" class="wb-list"></div>
+      <div class="section-label lobby-section-title">📚 世界书库</div>
+      <div id="worldbook-list" class="wb-grid"></div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.4.0</span>
-        <button class="secondary-btn" type="button" style="min-height:34px;padding:4px 10px;"
-          onclick="checkForUpdates(true)">检查更新</button>
+        <span id="lobby-version-label">当前版本 v1.5.0</span>
+        <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </div>
   </section>
@@ -118,7 +117,7 @@
         <button class="close-btn" type="button" onclick="closeOverlay('drawer-overlay')">关闭</button>
       </div>
 
-      <div class="section-label">🎒 随身背包（勾选2项以上可合成）</div>
+      <div id="drawer-backpack-label" class="section-label">🎒 随身背包（勾选2项以上可合成）</div>
       <div id="backpack-list"></div>
       <button id="synth-selected-btn" type="button" class="primary-btn" style="display:none;margin-bottom:10px;"
         onclick="synthesizeSelectedItems()">⚡ 立即合成选中物品</button>
@@ -157,9 +156,8 @@
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.4.0</span>
-        <button class="secondary-btn" type="button" style="min-height:34px;padding:4px 10px;"
-          onclick="checkForUpdates(true)">检查更新</button>
+        <span id="drawer-version-label">当前版本 v1.5.0</span>
+        <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </aside>
   </div>
@@ -173,12 +171,11 @@
         <button class="close-btn" type="button" onclick="closeOverlay('worldbook-editor-overlay')">取消</button>
       </div>
       <div class="modal-body">
-        <div class="settings-card" style="background:var(--accent-soft);border-color:#F3C5BA;">
-          <div class="section-label" style="margin-top:0;color:var(--accent);">🪄 AI 一键生成全部设定</div>
+        <div class="settings-card ai-gen-card">
+          <div class="section-label" style="margin-top:0;color:var(--accent);">🪄 智能一键生成全部设定</div>
           <textarea id="wb-ai-idea" class="field-input" rows="2"
-            placeholder="输入一句话想法，例如：修仙世界里我是个能复制功法的废柴"></textarea>
-          <button id="wb-ai-gen-btn" type="button" class="primary-btn" onclick="generateWorldbookWithAI()">✨ AI
-            一键生成世界书</button>
+            placeholder="输入一句话想法，例如：修仙世界里我是个外门药园杂役"></textarea>
+          <button id="wb-ai-gen-btn" type="button" class="primary-btn" onclick="generateWorldbookWithAI()">✨ 一键生成世界书</button>
           <p class="helper-text">将调用当前配置的 AI 模型自动填充下方全部字段，生成后你仍可逐项修改再保存。</p>
         </div>
 
@@ -219,6 +216,17 @@
         <div class="section-label">开场白 *</div>
         <textarea id="wb-opening-text" class="field-input" rows="4"
           placeholder="进入游戏第 1 段显示给玩家的开篇剧情..."></textarea>
+
+        <label class="mem-item adult-toggle-card" for="wb-module-synthesis" style="margin-top:12px;">
+          <div class="adult-toggle-text">
+            <div class="adult-toggle-title">⚡ 启用「万物合成」模块</div>
+            <div class="adult-toggle-desc">开启后允许合成物品并输出造物卡片；普通修仙、西幻、日常等世界建议保持关闭。</div>
+          </div>
+          <span class="switch-control">
+            <input type="checkbox" id="wb-module-synthesis">
+            <span class="switch-slider" aria-hidden="true"></span>
+          </span>
+        </label>
 
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
           <div class="section-label" style="margin:0;">🎒 初始物品</div>
@@ -504,7 +512,7 @@
           </div>
         </div>
 
-        <div class="section-label">✍️ 自定义文风（可选，优先级最高）</div>
+        <div class="section-label">✍️ 自定义文风（可选，优先体现）</div>
         <textarea id="custom-writing-style" class="field-input" rows="2"
           placeholder="可选：填写额外文风要求（例如：模仿某作家的笔触、多写心理描写、偏好冷峻写实基调）"
           oninput="onCustomWritingStyleInput()"></textarea>
@@ -514,6 +522,12 @@
           <button class="seg-btn" type="button" id="len-short" onclick="setStoryLength('short')">短（350-500字）</button>
           <button class="seg-btn active" type="button" id="len-medium" onclick="setStoryLength('medium')">中（600-900字）</button>
           <button class="seg-btn" type="button" id="len-long" onclick="setStoryLength('long')">长（1000-1400字）</button>
+        </div>
+
+        <div class="section-label">🎨 界面主题</div>
+        <div class="seg-row">
+          <button class="seg-btn active" type="button" id="theme-dark-btn" onclick="setThemeMode('dark')">暗色</button>
+          <button class="seg-btn" type="button" id="theme-light-btn" onclick="setThemeMode('light')">浅色</button>
         </div>
 
         <div class="section-label">🔞 内容分级</div>
@@ -527,6 +541,25 @@
             <span class="switch-slider" aria-hidden="true"></span>
           </span>
         </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- 世界书卡片更多操作弹窗 -->
+  <div id="wb-action-overlay" class="overlay" onclick="if(event.target===this)closeOverlay('wb-action-overlay')">
+    <div class="modal-sheet wb-action-sheet">
+      <div class="modal-head">
+        <div>
+          <h2 id="wb-action-title">世界书操作</h2>
+          <div id="wb-action-sub" class="wb-action-sub"></div>
+        </div>
+        <button class="close-btn" type="button" onclick="closeOverlay('wb-action-overlay')">取消</button>
+      </div>
+      <div class="modal-body wb-action-body">
+        <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('edit')">✏️ 编辑世界书设定</button>
+        <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('duplicate')">📋 复制为新世界书</button>
+        <button type="button" class="secondary-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('export')">📤 导出为 JSON 文件</button>
+        <button type="button" class="danger-btn wb-sheet-btn" onclick="handleWorldbookMenuAction('delete')">🗑️ 删除这部世界书</button>
       </div>
     </div>
   </div>
@@ -607,7 +640,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.4.0"></script>
+  <script src="app.js?v=1.5.0"></script>
 </body>
 
 </html>

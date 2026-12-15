@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.4.0";
+  var APP_VERSION = "1.5.0";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var RELOAD_GUARD_KEY = "synth_earth_reloaded_for";
   var API_CONFIG_STORAGE_KEY = "synth_earth_api_config";
@@ -9,7 +9,16 @@
   var GROK_PAIRED_STORAGE_KEY = "synth_grok_paired";
   var GROK_ENDPOINT_STORAGE_KEY = "synth_grok_endpoint";
   var WORLDBOOKS_STORAGE_KEY = "synth_earth_worldbooks";
+  var WORLDBOOKS_V15_SEEDED_KEY = "synth_earth_v15_worlds_seeded";
   var BUILTIN_WORLDBOOK_ID = "wb_modern_synth";
+  var BUILTIN_WORLDBOOK_IDS = [
+    "wb_modern_synth",
+    "wb_xianxia",
+    "wb_fantasy",
+    "wb_cyberpunk",
+    "wb_campus",
+    "wb_apocalypse"
+  ];
   var LEGACY_AUTOSAVE_KEY = "synth_earth_autosave";
   var LEGACY_SLOT_PREFIX = "synth_earth_slot_";
   var LEGACY_MIGRATED_KEY = "synth_earth_v11_migrated";
@@ -170,8 +179,514 @@
           text: "主角状态：位于东京·台东区·浅草桥出租屋，持有两部旧智能手机、老式充电宝与报废电路板。"
         }
       ],
-      updatedAt: "2026-12-14"
+      modules: { synthesis: true },
+      updatedAt: "2026-12-15"
     };
+  }
+
+  function isBuiltinWorldbookId(id) {
+    return BUILTIN_WORLDBOOK_IDS.indexOf(String(id || "")) !== -1;
+  }
+
+  function isSynthesisEnabledForWorldbook(wb) {
+    var book = wb || activeWorldbook;
+    if (!book) return true;
+    if (book.modules && typeof book.modules.synthesis === "boolean") {
+      return book.modules.synthesis;
+    }
+    return true;
+  }
+
+  function createXianxiaWorldbook() {
+    return {
+      id: "wb_xianxia",
+      builtin: true,
+      name: "青云问道：长生初途",
+      summary: "灵气复苏的修真大界，一介外门药园杂役手握残卷，踏上问道长生之途。",
+      tags: ["修仙", "宗门", "问道长生"],
+      playerIdentity: "青云宗外门杂役",
+      location: "青云宗·外门药园",
+      worldSetting: "玄黄修真界，正道大宗青云宗屹立群峰云海之间。外门杂役每日耕耘灵田、炼气筑基，内门天骄御剑穿云、争锋问道。宗门规矩森严，灵石、丹药与功法传承皆须凭本事与机缘争取。",
+      coreRules: "遵循传统修真境界（炼气、筑基、金丹、元婴……）与五行灵根法则；灵力消耗、伤势恢复与人情因果均写实推演，机缘与风险并存，没有无代价的捷径。",
+      narrativePrompt: "保持东方仙侠古典韵味，细腻描写山岚云海、灵药清香、灵气运转时的经脉感触，以及宗门师长同门之间的克制互动。",
+      openingTitle: "第 1 段 · 药园晨雾",
+      openingSub: "青云宗·外门药园",
+      openingText: [
+        "寅时末刻，青云山腰尚浮着一层乳白灵雾，药园石阶上沾满露水，空气里飘着淡淡的青木叶香与泥土湿气。",
+        "你挽起粗布袖口，拎着竹制水瓢站在三十亩灵田边缘。体内的木火双灵根在晨露寒意中微微发凉，距突破炼气二层只差半步之遥；怀里贴身藏着的那卷《青木引气诀》残页边角已经起毛。",
+        "不远处竹亭下，外门陈执事负手而立，身旁刚来取药的林清雪师姐腰佩长剑、神色清冷，似乎正准备往传功阁方向去。"
+      ].join("\n\n"),
+      initialItems: [
+        { name: "青木引气诀残卷", count: 1 },
+        { name: "粗瓷养气丹", count: 2 },
+        { name: "竹制水瓢", count: 1 }
+      ],
+      initialNpcs: [
+        "陈执事（外门药园管事 · 严厉护短）",
+        "林清雪（内门执剑师姐 · 清冷守礼）"
+      ],
+      statFields: [
+        { key: "role", label: "身份", type: "text", initialValue: "外门杂役" },
+        { key: "realm", label: "境界", type: "text", initialValue: "炼气一层" },
+        { key: "root", label: "灵根", type: "text", initialValue: "木火双灵根" },
+        { key: "hp", label: "气血", type: "number", initialValue: 100, min: 0, max: 100 },
+        { key: "qi", label: "灵力", type: "number", initialValue: 80, min: 0, max: 100 },
+        { key: "stones", label: "下品灵石", type: "number", initialValue: 15, min: 0 }
+      ],
+      quickActions: [
+        { label: "🧘 打坐吐纳灵气", prompt: "寻一处灵气聚拢的田埂静坐，运转《青木引气诀》吐纳晨间灵气。" },
+        { label: "🌿 照料灵草并向执事交差", prompt: "提起水瓢细心浇灌赤露草，随后前去向陈执事汇报今日药园长势。" },
+        { label: "📜 趁机请教修行疑惑", prompt: "整理衣襟上前行礼，向林清雪师姐请教炼气初期灵力滞涩的化解之法。" }
+      ],
+      initialMemories: [
+        {
+          id: "m_xx_1",
+          category: "世界动态",
+          pinned: true,
+          text: "世界法则：玄黄修真界以炼气筑基为基石，主角木火双灵根在青云宗外门药园当值，无系统外挂，全凭勤修与机缘进境。"
+        }
+      ],
+      modules: { synthesis: false },
+      updatedAt: "2026-12-15"
+    };
+  }
+
+  function createFantasyWorldbook() {
+    return {
+      id: "wb_fantasy",
+      builtin: true,
+      name: "霜风王国：冒险者手记",
+      summary: "剑与魔法交织的边境王国，从琥珀酒馆的委托板开始写下你的冒险传奇。",
+      tags: ["西幻", "剑与魔法", "冒险公会"],
+      playerIdentity: "黑铁级见习冒险者",
+      location: "银槲镇·琥珀酒馆",
+      worldSetting: "阿斯特拉大陆北境的霜风王国，人类城邦、精灵林地与矮人矿山相邻而居。边境小镇银槲镇是前往迷雾森林与古代遗迹的必经之地，冒险者公会在此发布清剿魔物、护送商队与遗迹勘探委托。",
+      coreRules: "写实剑与魔法规则：剑技依赖体力与站位，魔法消耗魔力并受咏唱环境约束；战斗伤势、药水消耗与公会评级晋升严格按照现实逻辑推演。",
+      narrativePrompt: "营造炉火、麦酒、羊皮纸与冷兵器交错的西幻冒险质感，注重队伍配合、遗迹机关与角色鲜明的性格对话。",
+      openingTitle: "第 1 段 · 琥珀炉火",
+      openingSub: "银槲镇·琥珀酒馆",
+      openingText: [
+        "夜雨敲打着琥珀酒馆厚重的橡木窗棂，壁炉里的松木噼啪炸开橘红火星，空气里弥漫着烤黑麦面包、炖肉与蜂蜜麦酒的暖香。",
+        "你摩挲着胸前冰凉的冒险者铜牌，身旁的精铁长剑擦得雪亮。对面木桌边，与你搭档接单的见习精灵法师艾琳正用羽毛笔圈画一张泛黄的迷雾森林草图。",
+        "吧台后的老兵老板巴尔重重擦亮一只铜杯，朝贴满羊皮纸的木制委托板扬了扬下巴：“小家伙，刚挂上去的银狼谷商队护送还缺一个持剑手，酬金三十枚金币——敢不敢接？”"
+      ].join("\n\n"),
+      initialItems: [
+        { name: "精铁长剑", count: 1 },
+        { name: "小型止血药水", count: 2 },
+        { name: "冒险者铜牌", count: 1 }
+      ],
+      initialNpcs: [
+        "酒馆老板巴尔（退役王国老兵 · 豪爽重义）",
+        "艾琳（见习精灵法师 · 敏锐严谨）"
+      ],
+      statFields: [
+        { key: "role", label: "职业", type: "text", initialValue: "见习剑士" },
+        { key: "rank", label: "评级", type: "text", initialValue: "黑铁" },
+        { key: "hp", label: "生命", type: "number", initialValue: 100, min: 0, max: 100 },
+        { key: "mp", label: "魔力", type: "number", initialValue: 50, min: 0, max: 50 },
+        { key: "gold", label: "金币", type: "number", initialValue: 45, min: 0 }
+      ],
+      quickActions: [
+        { label: "📜 走到委托板仔细查看", prompt: "起身走向木制委托板，细看银狼谷护送委托及其他黑铁级悬赏。" },
+        { label: "🍺 向巴尔打听边境传闻", prompt: "坐上吧台高脚凳，向巴尔打听银狼谷最近的魔物异动与商队底细。" },
+        { label: "🗺️ 与艾琳核对森林地图", prompt: "回到桌边和艾琳核对迷雾森林路线，确认各自魔力与装备准备情况。" }
+      ],
+      initialMemories: [
+        {
+          id: "m_fan_1",
+          category: "世界动态",
+          pinned: true,
+          text: "世界法则：剑与魔法的阿斯特拉大陆霜风王国，主角为黑铁级见习剑士，与精灵法师艾琳在银槲镇结伴行动。"
+        }
+      ],
+      modules: { synthesis: false },
+      updatedAt: "2026-12-15"
+    };
+  }
+
+  function createCyberpunkWorldbook() {
+    return {
+      id: "wb_cyberpunk",
+      builtin: true,
+      name: "新港九区：霓虹与义体",
+      summary: "巨型企业阴影笼罩的赛博雨夜都市，你是夹缝中求生的独立义体技师。",
+      tags: ["赛博朋克", "巨企都市", "义体改造"],
+      playerIdentity: "独立义体技师",
+      location: "新港九区·地下维修间",
+      worldSetting: "2091年近海巨企都市“新港”，高空是财阀悬浮塔与全息广告牌，地面第九区则是永不停歇的酸雨、高架轻轨与地下义体诊所。义体越强大，神经排异与“赛博负荷”越逼近失控临界。",
+      coreRules: "严格受信用点与义体负荷约束：过度调用改造组件会抬高义体负荷并引发感官噪点；黑市零件、神经校准与企业安保追查均按硬核赛博世界观推演。",
+      narrativePrompt: "突出雨夜霓虹冷冽光线、金属机油与臭氧味、全息电流杂音与冷静克制的街头对话质感。",
+      openingTitle: "第 1 段 · 义体校准夜",
+      openingSub: "新港九区·地下维修间",
+      openingText: [
+        "酸雨顺着通风井渗下来，敲在生锈的铁皮棚顶上发出细密噼啪声。维修间里只有工作台上方一盏冷白无影灯亮着，墙面挂着几根沾满焊锡痕的神经接口线。",
+        "你摘下防静电手套，左臂皮下微弱发热的辅助神经电路发出一声轻响——义体负荷还停在安全线以下，但桌上的便携终端刚刚震动起来。",
+        "加密频道闪烁出“零号”的灰色头像，紧接着老陈推开卷帘门走进来，风衣上甩下一串水珠：“刚到一批无铭文旧光学模组，企业安保在两个街区外巡逻，你要不要这单维修加急？”"
+      ].join("\n\n"),
+      initialItems: [
+        { name: "军用级精密焊枪", count: 1 },
+        { name: "脑机接口校准线", count: 1 },
+        { name: "抗排异稳定剂", count: 2 }
+      ],
+      initialNpcs: [
+        "零号（地下情报中间人 · 行踪神秘）",
+        "老陈（义体黑市供货商 · 精明稳重）"
+      ],
+      statFields: [
+        { key: "role", label: "身份", type: "text", initialValue: "义体技师" },
+        { key: "hp", label: "生命", type: "number", initialValue: 100, min: 0, max: 100 },
+        { key: "cyberLoad", label: "义体负荷", type: "number", initialValue: 28, min: 0, max: 100 },
+        { key: "credits", label: "信用点", type: "number", initialValue: 1200, min: 0 },
+        { key: "rep", label: "声望", type: "number", initialValue: 10, min: 0 }
+      ],
+      quickActions: [
+        { label: "📡 接通零号的加密频道", prompt: "戴上单侧骨传导耳机，接通零号发来的加密讯息并读取委托细节。" },
+        { label: "🔧 检查老陈带来的光学模组", prompt: "打开无影灯，用检测探针检查老陈桌上的无铭文光学模组是否带有追踪信标。" },
+        { label: "🧪 注射稳定剂校准自身接口", prompt: "核对自身义体负荷读数，视情况进行日常维护校准后再出门观察街区。" }
+      ],
+      initialMemories: [
+        {
+          id: "m_cp_1",
+          category: "世界动态",
+          pinned: true,
+          text: "世界法则：2091年新港九区赛博都市，义体负荷达100将面临神经崩溃，主角在地下维修间靠手艺与谨慎在巨企缝隙间谋生。"
+        }
+      ],
+      modules: { synthesis: false },
+      updatedAt: "2026-12-15"
+    };
+  }
+
+  function createCampusWorldbook() {
+    return {
+      id: "wb_campus",
+      builtin: true,
+      name: "星海大学：初夏微风社",
+      summary: "海岸边绿树成荫的大学校园，在电影社与咖啡厅的初夏日常里缓缓升温的心跳。",
+      tags: ["大学校园", "日常恋爱", "成年人"],
+      playerIdentity: "大二文学系学生",
+      location: "星海大学·旧图书楼社团室",
+      worldSetting: "靠海而建的星海大学校园，五月下旬的海风带着栀子花香穿过林荫道。旧图书楼三层是电影社与文学社共用的活动室，窗外能望见红色灯塔与傍晚操场。本世界所有登场角色均为年满18周岁以上的在校大学生及成年教职工。",
+      coreRules: "纯写实温馨大学日常与恋爱养成：通过真诚交流、共同筹备社团活动与细节陪伴累积好感度，人物反应自然细腻。铁律：全员均为已成年大学生/教职工，绝不涉及或出现任何未成年角色。",
+      narrativePrompt: "保持清澈舒展的初夏大学校园文艺质感，注重阳光斜影、微风发梢、指尖小动作、眼神躲闪与含蓄却心照不宣的恋爱日常张力。",
+      openingTitle: "第 1 段 · 窗边柠檬茶",
+      openingSub: "星海大学·旧图书楼社团室",
+      openingText: [
+        "五点半的夕阳把旧图书楼三层的木窗染成温柔的蜜糖色，电风扇在头顶慢悠悠转着，窗外操场偶尔传来几声远处社团踢球的闷响。",
+        "你把刚从楼下便利店买来的两瓶冰镇柠檬茶放在木桌上，瓶身很快凝出一圈细密水珠。对面的大三学姐兼电影社社长苏晚晴正伏案修改校庆短片分镜，一缕长发垂在耳侧。",
+        "她闻声抬起头，眼里带着熬完课表后的些许倦意，却还是冲你弯了弯嘴角：“来得正好，刚才顾言把三脚架抱去修楼了——这周六的外景勘察，你方便和我一起去南门海堤走一趟吗？”"
+      ].join("\n\n"),
+      initialItems: [
+        { name: "校刊采访笔记本", count: 1 },
+        { name: "冰镇柠檬茶", count: 2 },
+        { name: "社团活动室钥匙", count: 1 }
+      ],
+      initialNpcs: [
+        "苏晚晴（21岁大三电影社社长 · 温柔干练）",
+        "顾言（20岁大二建筑系好友 · 幽默可靠）"
+      ],
+      statFields: [
+        { key: "role", label: "身份", type: "text", initialValue: "大二学生" },
+        { key: "mood", label: "心情", type: "number", initialValue: 85, min: 0, max: 100 },
+        { key: "energy", label: "精力", type: "number", initialValue: 90, min: 0, max: 100 },
+        { key: "affection", label: "好感度", type: "number", initialValue: 20, min: 0, max: 100 },
+        { key: "budget", label: "生活费", type: "number", initialValue: 850, min: 0, prefix: "¥" }
+      ],
+      quickActions: [
+        { label: "🍋 递上柠檬茶答应邀约", prompt: "拧开一瓶冰镇柠檬茶递给苏晚晴，微笑答应周六一起去南门海堤勘景，并问她需要带什么器材。" },
+        { label: "📷 一起翻看分镜草图", prompt: "拉开木椅坐到桌旁，指着分镜本陪她梳理校庆短片的取景角度。" },
+        { label: "☕ 提议去校园咖啡厅歇脚", prompt: "收拾桌面文件，顺势问苏晚晴忙完这段要不要去梧桐道旁的校园咖啡厅坐会儿。" }
+      ],
+      initialMemories: [
+        {
+          id: "m_cam_1",
+          category: "世界动态",
+          pinned: true,
+          text: "世界法则：星海大学写实校园日常，主角为20岁大二学生，所有登场角色均为成年大学生或成年教职工，严禁出现未成年角色。"
+        }
+      ],
+      modules: { synthesis: false },
+      updatedAt: "2026-12-15"
+    };
+  }
+
+  function createApocalypseWorldbook() {
+    return {
+      id: "wb_apocalypse",
+      builtin: true,
+      name: "灰烬纪元：七号避难站",
+      summary: "灾变过后的滨海废墟与地下铁站据点，每一口洁净饮水与每一颗电池都关乎生死。",
+      tags: ["末日求生", "废土探索", "避难据点"],
+      playerIdentity: "废墟拾荒者",
+      location: "滨海废墟·七号地铁站",
+      worldSetting: "气候灾变与酸尘风暴发生后的第十年，地表高楼半掩在盐碱灰烬与蔓生铁锈之中。十余名幸存者依托结构尚算坚固的七号地下地铁站建立据点，靠白天短窗口期外出搜集净水片、药品与罐头维生。",
+      coreRules: "硬核废土求生法则：探索与战斗会持续消耗体力与饱食度，未净化的水源与游荡变异野兽随时可能致伤；物资有限，每一个选择都必须权衡风险与回报。",
+      narrativePrompt: "保持粗砺、冷峻又带着微弱人情温度的废土求生氛围，细腻写出灰尘味、手电光束切开黑暗的质感以及据点同伴间克制的信任。",
+      openingTitle: "第 1 段 · 铁闸之后的微光",
+      openingSub: "滨海废墟·七号地铁站",
+      openingText: [
+        "地铁站台深处飘着潮湿铁锈与淡淡炭火烟味，两只用旧铅酸电瓶改的应急灯正泛着昏黄光晕，照亮水泥柱上用红漆划下的风速警戒线。",
+        "你检查了一遍手中的撬棍与手摇强光手电，腰间布袋里只剩两片净化滤水片和两包压缩饼干。通道上方通往地面百货大楼废墟的防爆铁闸虚掩着一道窄缝。",
+        "守在闸门旁的阿铁把旧猎枪横在膝上，压低嗓音提醒你：“风沙停了不到三小时，西边药房那边昨晚好像有野狗群啃过东西。”站台另一头，周医生正清点着空了大半的纱布箱，目光朝你这边望来。"
+      ].join("\n\n"),
+      initialItems: [
+        { name: "撬棍", count: 1 },
+        { name: "手摇强光手电", count: 1 },
+        { name: "净化滤水片", count: 2 },
+        { name: "压缩饼干", count: 2 }
+      ],
+      initialNpcs: [
+        "周医生（地铁站医务官 · 冷静克制）",
+        "阿铁（据点守门人 · 警惕可靠）"
+      ],
+      statFields: [
+        { key: "role", label: "身份", type: "text", initialValue: "拾荒者" },
+        { key: "hp", label: "生命", type: "number", initialValue: 95, min: 0, max: 100 },
+        { key: "hunger", label: "饱食度", type: "number", initialValue: 70, min: 0, max: 100 },
+        { key: "stamina", label: "体力", type: "number", initialValue: 85, min: 0, max: 100 },
+        { key: "supplies", label: "军用罐头", type: "number", initialValue: 3, min: 0 }
+      ],
+      quickActions: [
+        { label: "🔦 循通道小心潜入废墟搜寻", prompt: "握紧撬棍与手电，示意阿铁留意背后，从铁闸窄缝钻出前往地面百货废墟搜寻药品和食物。" },
+        { label: "🩺 向周医生询问紧缺物资", prompt: "先走到站台医务角，问清楚周医生目前最缺哪类药品或工具好决定去向。" },
+        { label: "🛡️ 协助阿铁加固防爆铁闸", prompt: "趁窗口期前先帮阿铁检查闸门锁销与预警铁丝，顺便打听附近拾荒路线。" }
+      ],
+      initialMemories: [
+        {
+          id: "m_apo_1",
+          category: "世界动态",
+          pinned: true,
+          text: "世界法则：灾变十年后的末日废土，主角依托七号地铁站幸存者据点生存，须严密权衡生命、饱食度与体力消耗。"
+        }
+      ],
+      modules: { synthesis: false },
+      updatedAt: "2026-12-15"
+    };
+  }
+
+  function createAllBuiltinWorldbooks() {
+    return [
+      createBuiltinWorldbook(),
+      createXianxiaWorldbook(),
+      createFantasyWorldbook(),
+      createCyberpunkWorldbook(),
+      createCampusWorldbook(),
+      createApocalypseWorldbook()
+    ];
+  }
+
+  function hashStringCode(str) {
+    var s = String(str || "wanwu");
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  // 生成竖版 3:4 电影感内联 SVG 封面（不含任何文字，无外部图片链接）
+  function getWorldbookCoverSvg(book) {
+    var wb = book || {};
+    var id = String(wb.id || "");
+    if (wb.coverSvg && typeof wb.coverSvg === "string" && wb.coverSvg.indexOf("<svg") !== -1) {
+      return wb.coverSvg;
+    }
+
+    if (id === "wb_modern_synth") {
+      return '<svg viewBox="0 0 300 400" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">' +
+        '<defs>' +
+        '<linearGradient id="cov-ms-bg" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0%" stop-color="#0B1320"/><stop offset="55%" stop-color="#141F2E"/><stop offset="100%" stop-color="#0C1016"/>' +
+        '</linearGradient>' +
+        '<radialGradient id="cov-ms-glow" cx="50%" cy="42%" r="48%">' +
+        '<stop offset="0%" stop-color="#E0B15A" stop-opacity="0.48"/><stop offset="55%" stop-color="#4FB3A9" stop-opacity="0.18"/><stop offset="100%" stop-color="#0E1116" stop-opacity="0"/>' +
+        '</radialGradient>' +
+        '</defs>' +
+        '<rect width="300" height="400" fill="url(#cov-ms-bg)"/>' +
+        '<rect width="300" height="400" fill="url(#cov-ms-glow)"/>' +
+        '<g stroke="#4FB3A9" stroke-opacity="0.35" stroke-width="1" fill="none">' +
+        '<path d="M20 310 L90 310 L110 290 L190 290 L215 315 L280 315"/>' +
+        '<path d="M35 340 L120 340 L145 318 L265 318"/>' +
+        '<circle cx="90" cy="310" r="2.5" fill="#4FB3A9"/><circle cx="215" cy="315" r="2.5" fill="#4FB3A9"/>' +
+        '</g>' +
+        '<g transform="translate(150 165)" fill="none">' +
+        '<circle r="86" stroke="#E0B15A" stroke-opacity="0.28" stroke-width="1.2" stroke-dasharray="6 5"/>' +
+        '<circle r="66" stroke="#E0B15A" stroke-opacity="0.72" stroke-width="1.6"/>' +
+        '<circle r="44" stroke="#4FB3A9" stroke-opacity="0.75" stroke-width="1.4"/>' +
+        '<polygon points="0,-78 67,39 -67,39" stroke="#E0B15A" stroke-opacity="0.65" stroke-width="1.3"/>' +
+        '<polygon points="0,78 67,-39 -67,-39" stroke="#4FB3A9" stroke-opacity="0.52" stroke-width="1.2"/>' +
+        '<polygon points="0,-24 18,0 0,24 -18,0" fill="#E0B15A" fill-opacity="0.88"/>' +
+        '</g>' +
+        '<g fill="#0A0E14" opacity="0.92">' +
+        '<rect x="14" y="330" width="28" height="70"/><rect x="48" y="314" width="34" height="86"/><rect x="88" y="338" width="26" height="62"/>' +
+        '<rect x="184" y="326" width="38" height="74"/><rect x="228" y="308" width="30" height="92"/><rect x="264" y="334" width="26" height="66"/>' +
+        '</g>' +
+        '<g fill="#E0B15A" opacity="0.7">' +
+        '<rect x="56" y="326" width="4" height="5"/><rect x="66" y="334" width="4" height="5"/><rect x="236" y="320" width="4" height="6"/><rect x="198" y="340" width="5" height="5"/>' +
+        '</g></svg>';
+    }
+
+    if (id === "wb_xianxia") {
+      return '<svg viewBox="0 0 300 400" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">' +
+        '<defs>' +
+        '<linearGradient id="cov-xx-bg" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0%" stop-color="#0D1921"/><stop offset="52%" stop-color="#173038"/><stop offset="100%" stop-color="#0D1318"/>' +
+        '</linearGradient>' +
+        '<radialGradient id="cov-xx-moon" cx="50%" cy="28%" r="36%">' +
+        '<stop offset="0%" stop-color="#F6E6C2" stop-opacity="0.85"/><stop offset="45%" stop-color="#E0B15A" stop-opacity="0.24"/><stop offset="100%" stop-color="#173038" stop-opacity="0"/>' +
+        '</radialGradient>' +
+        '</defs>' +
+        '<rect width="300" height="400" fill="url(#cov-xx-bg)"/>' +
+        '<rect width="300" height="400" fill="url(#cov-xx-moon)"/>' +
+        '<circle cx="150" cy="112" r="40" fill="#F2E2BA" fill-opacity="0.88"/>' +
+        '<circle cx="150" cy="112" r="56" stroke="#E0B15A" stroke-opacity="0.32" stroke-width="1" fill="none"/>' +
+        '<path d="M0 245 Q65 190 120 232 T240 218 T300 240 L300 400 L0 400 Z" fill="#13262D"/>' +
+        '<path d="M0 295 Q80 238 152 275 T300 278 L300 400 L0 400 Z" fill="#0E1A20"/>' +
+        '<path d="M84 400 L118 228 L148 256 L174 205 L210 400 Z" fill="#091116"/>' +
+        '<path d="M166 205 L182 205 L186 196 L162 196 Z" fill="#E0B15A" fill-opacity="0.72"/>' +
+        '<path d="M15 278 Q85 262 145 278 T285 272" stroke="#9AD5CE" stroke-opacity="0.28" stroke-width="10" stroke-linecap="round" fill="none"/>' +
+        '<path d="M149 125 L153 162 L150 185 L147 162 Z" fill="#E0B15A" fill-opacity="0.9"/>' +
+        '<path d="M138 162 L162 162" stroke="#E0B15A" stroke-width="2" stroke-linecap="round"/>' +
+        '<g fill="#E0B15A" fill-opacity="0.75">' +
+        '<circle cx="72" cy="148" r="1.8"/><circle cx="222" cy="166" r="2"/><circle cx="116" cy="198" r="1.5"/><circle cx="192" cy="134" r="1.6"/>' +
+        '</g></svg>';
+    }
+
+    if (id === "wb_fantasy") {
+      return '<svg viewBox="0 0 300 400" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">' +
+        '<defs>' +
+        '<linearGradient id="cov-fan-bg" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0%" stop-color="#141326"/><stop offset="55%" stop-color="#221D3A"/><stop offset="100%" stop-color="#0E1117"/>' +
+        '</linearGradient>' +
+        '<radialGradient id="cov-fan-glow" cx="50%" cy="60%" r="48%">' +
+        '<stop offset="0%" stop-color="#E0B15A" stop-opacity="0.42"/><stop offset="100%" stop-color="#141326" stop-opacity="0"/>' +
+        '</radialGradient>' +
+        '</defs>' +
+        '<rect width="300" height="400" fill="url(#cov-fan-bg)"/>' +
+        '<rect width="300" height="400" fill="url(#cov-fan-glow)"/>' +
+        '<circle cx="218" cy="86" r="28" fill="#E8DCC3" fill-opacity="0.82"/>' +
+        '<circle cx="76" cy="116" r="13" fill="#4FB3A9" fill-opacity="0.62"/>' +
+        '<g fill="#F4EAD4" opacity="0.72">' +
+        '<circle cx="48" cy="54" r="1.4"/><circle cx="132" cy="44" r="1.8"/><circle cx="176" cy="70" r="1.2"/><circle cx="256" cy="132" r="1.5"/><circle cx="105" cy="94" r="1.2"/>' +
+        '</g>' +
+        '<path d="M0 305 Q75 268 150 294 T300 290 L300 400 L0 400 Z" fill="#11131E"/>' +
+        '<path d="M24 315 L52 315 L52 248 L66 218 L80 248 L80 286 L102 286 L102 318 L24 318 Z" fill="#0B0D14"/>' +
+        '<circle cx="150" cy="240" r="64" stroke="#E0B15A" stroke-opacity="0.35" stroke-width="1.2" fill="none" stroke-dasharray="4 4"/>' +
+        '<path d="M146 135 L154 135 L156 286 L144 286 Z" fill="#CBD5E1" fill-opacity="0.9"/>' +
+        '<path d="M126 196 L174 196 L170 205 L130 205 Z" fill="#E0B15A"/>' +
+        '<rect x="147" y="164" width="6" height="32" rx="2" fill="#9A6B2F"/>' +
+        '<circle cx="150" cy="160" r="6" fill="#E0B15A"/>' +
+        '<path d="M106 400 L124 294 L178 292 L198 400 Z" fill="#090B10"/>' +
+        '</svg>';
+    }
+
+    if (id === "wb_cyberpunk") {
+      return '<svg viewBox="0 0 300 400" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">' +
+        '<defs>' +
+        '<linearGradient id="cov-cp-bg" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0%" stop-color="#0B0F1A"/><stop offset="52%" stop-color="#19122B"/><stop offset="100%" stop-color="#09151C"/>' +
+        '</linearGradient>' +
+        '</defs>' +
+        '<rect width="300" height="400" fill="url(#cov-cp-bg)"/>' +
+        '<circle cx="150" cy="146" r="78" fill="#4FB3A9" fill-opacity="0.16"/>' +
+        '<circle cx="150" cy="146" r="56" stroke="#E05A9A" stroke-opacity="0.72" stroke-width="2" fill="none"/>' +
+        '<circle cx="150" cy="146" r="44" stroke="#4FB3A9" stroke-opacity="0.82" stroke-width="1.6" stroke-dasharray="18 6" fill="none"/>' +
+        '<rect x="22" y="176" width="44" height="224" fill="#0A0E16"/>' +
+        '<rect x="74" y="128" width="52" height="272" fill="#0D121D"/>' +
+        '<rect x="182" y="114" width="58" height="286" fill="#0D121D"/>' +
+        '<rect x="248" y="162" width="40" height="238" fill="#0A0E16"/>' +
+        '<g stroke="#4FB3A9" stroke-width="2" stroke-opacity="0.82">' +
+        '<line x1="88" y1="150" x2="88" y2="335"/><line x1="196" y1="138" x2="196" y2="345"/><line x1="262" y1="184" x2="262" y2="355"/>' +
+        '</g>' +
+        '<g stroke="#E05A9A" stroke-width="2" stroke-opacity="0.75">' +
+        '<line x1="36" y1="196" x2="36" y2="340"/><line x1="212" y1="148" x2="212" y2="310"/>' +
+        '</g>' +
+        '<line x1="0" y1="354" x2="300" y2="354" stroke="#4FB3A9" stroke-opacity="0.45" stroke-width="1.5"/>' +
+        '<path d="M126 354 L144 268 L156 268 L174 354 Z" fill="#101826"/>' +
+        '<line x1="150" y1="22" x2="150" y2="78" stroke="#E0B15A" stroke-opacity="0.55" stroke-width="1.5"/>' +
+        '</svg>';
+    }
+
+    if (id === "wb_campus") {
+      return '<svg viewBox="0 0 300 400" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">' +
+        '<defs>' +
+        '<linearGradient id="cov-cam-bg" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0%" stop-color="#1B2133"/><stop offset="55%" stop-color="#3E2E3B"/><stop offset="100%" stop-color="#141821"/>' +
+        '</linearGradient>' +
+        '<radialGradient id="cov-cam-sun" cx="68%" cy="32%" r="48%">' +
+        '<stop offset="0%" stop-color="#F2C06B" stop-opacity="0.88"/><stop offset="50%" stop-color="#E08A5A" stop-opacity="0.32"/><stop offset="100%" stop-color="#1B2133" stop-opacity="0"/>' +
+        '</radialGradient>' +
+        '</defs>' +
+        '<rect width="300" height="400" fill="url(#cov-cam-bg)"/>' +
+        '<rect width="300" height="400" fill="url(#cov-cam-sun)"/>' +
+        '<circle cx="204" cy="128" r="34" fill="#F6D58E" fill-opacity="0.86"/>' +
+        '<path d="M0 320 L300 320 L300 400 L0 400 Z" fill="#131720"/>' +
+        '<rect x="34" y="68" width="232" height="252" rx="6" fill="none" stroke="#252D3D" stroke-width="10"/>' +
+        '<line x1="150" y1="68" x2="150" y2="320" stroke="#252D3D" stroke-width="6"/>' +
+        '<line x1="34" y1="204" x2="266" y2="204" stroke="#252D3D" stroke-width="6"/>' +
+        '<path d="M180 318 L244 318 L240 286 L184 286 Z" fill="#2A3342"/>' +
+        '<path d="M242 293 Q254 293 254 303 Q254 313 242 313" stroke="#E0B15A" stroke-width="3" fill="none"/>' +
+        '<g fill="#F4B4B8" fill-opacity="0.72">' +
+        '<ellipse cx="78" cy="112" rx="6" ry="3" transform="rotate(-24 78 112)"/>' +
+        '<ellipse cx="118" cy="148" rx="5" ry="2.6" transform="rotate(32 118 148)"/>' +
+        '<ellipse cx="94" cy="242" rx="6" ry="3" transform="rotate(18 94 242)"/>' +
+        '<ellipse cx="222" cy="178" rx="5" ry="2.5" transform="rotate(-40 222 178)"/>' +
+        '</g></svg>';
+    }
+
+    if (id === "wb_apocalypse") {
+      return '<svg viewBox="0 0 300 400" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">' +
+        '<defs>' +
+        '<linearGradient id="cov-ap-bg" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0%" stop-color="#181515"/><stop offset="56%" stop-color="#3B241B"/><stop offset="100%" stop-color="#0E1014"/>' +
+        '</linearGradient>' +
+        '<radialGradient id="cov-ap-sun" cx="46%" cy="52%" r="46%">' +
+        '<stop offset="0%" stop-color="#E68A4C" stop-opacity="0.75"/><stop offset="55%" stop-color="#A64433" stop-opacity="0.28"/><stop offset="100%" stop-color="#181515" stop-opacity="0"/>' +
+        '</radialGradient>' +
+        '</defs>' +
+        '<rect width="300" height="400" fill="url(#cov-ap-bg)"/>' +
+        '<rect width="300" height="400" fill="url(#cov-ap-sun)"/>' +
+        '<circle cx="142" cy="202" r="46" fill="#E68A4C" fill-opacity="0.58"/>' +
+        '<path d="M0 282 L42 260 L78 278 L112 248 L142 276 L210 254 L260 274 L300 264 L300 400 L0 400 Z" fill="#121215"/>' +
+        '<path d="M22 288 L188 228 L194 238 L28 298 Z" fill="#0B0B0D"/>' +
+        '<line x1="68" y1="280" x2="68" y2="400" stroke="#0B0B0D" stroke-width="10"/>' +
+        '<line x1="138" y1="254" x2="138" y2="400" stroke="#0B0B0D" stroke-width="10"/>' +
+        '<path d="M214 338 L228 310 L238 338 Z" fill="#E0B15A" fill-opacity="0.88"/>' +
+        '<circle cx="226" cy="332" r="24" fill="#E0B15A" fill-opacity="0.22"/>' +
+        '<g fill="#E6A23C" fill-opacity="0.6">' +
+        '<circle cx="90" cy="140" r="1.5"/><circle cx="204" cy="172" r="2"/><circle cx="242" cy="240" r="1.6"/>' +
+        '</g></svg>';
+    }
+
+    // 自建/导入世界书的默认 3:4 渐变几何封面（不含文字，基于名称生成确定性配色）
+    var palettes = [
+      ["#122230", "#1E3A4C", "#E0B15A", "#4FB3A9"],
+      ["#1F192E", "#33254A", "#E0B15A", "#9B7EDC"],
+      ["#132620", "#1D4036", "#4FB3A9", "#E0B15A"],
+      ["#2A1B18", "#422720", "#E0B15A", "#E6A23C"],
+      ["#171D28", "#263244", "#7AA2F7", "#E0B15A"]
+    ];
+    var h = hashStringCode(wb.name || id || "world");
+    var pal = palettes[h % palettes.length];
+    var rot = (h % 30) - 15;
+    var gradId = "cov-custom-" + (h % 99999);
+    return '<svg viewBox="0 0 300 400" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">' +
+      '<defs>' +
+      '<linearGradient id="' + gradId + '" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0%" stop-color="' + pal[0] + '"/><stop offset="100%" stop-color="' + pal[1] + '"/>' +
+      '</linearGradient>' +
+      '</defs>' +
+      '<rect width="300" height="400" fill="url(#' + gradId + ')"/>' +
+      '<circle cx="150" cy="175" r="88" stroke="' + pal[2] + '" stroke-opacity="0.26" stroke-width="1.2" fill="none" stroke-dasharray="5 5"/>' +
+      '<g transform="translate(150 175) rotate(' + rot + ')" fill="none">' +
+      '<circle r="58" stroke="' + pal[2] + '" stroke-opacity="0.72" stroke-width="1.6"/>' +
+      '<circle r="34" stroke="' + pal[3] + '" stroke-opacity="0.78" stroke-width="1.4"/>' +
+      '<rect x="-42" y="-42" width="84" height="84" rx="10" stroke="' + pal[2] + '" stroke-opacity="0.4" stroke-width="1.1"/>' +
+      '<polygon points="0,-24 18,0 0,24 -18,0" fill="' + pal[2] + '" fill-opacity="0.82"/>' +
+      '</g>' +
+      '<path d="M40 326 Q150 294 260 326" stroke="' + pal[3] + '" stroke-opacity="0.45" stroke-width="1.4" fill="none"/>' +
+      '</svg>';
   }
 
   function createDefaultWorldbookTemplate() {
@@ -184,7 +699,7 @@
       playerIdentity: "无名旅人",
       location: "初始据点",
       worldSetting: "",
-      coreRules: "主角可借助随身系统将物品、知识或能力进行融合推演，创造意想不到的新事物。",
+      coreRules: "按照世界观规律与人物性格自然推演剧情发展与冒险结果。",
       narrativePrompt: "保持设定逻辑自洽，画面感鲜明，推进自然紧凑。",
       openingTitle: "第 1 段 · 初入世界",
       openingSub: "序章",
@@ -203,6 +718,7 @@
         { label: "⚡ 探索周围", prompt: "观察四周环境，寻找可用线索与材料。" },
         { label: "🔍 检视自身", prompt: "检查当前状态、背包物品与核心规则能力。" }
       ],
+      modules: { synthesis: false },
       updatedAt: new Date().toISOString().slice(0, 10)
     };
   }
@@ -347,6 +863,7 @@
     return {
       providerMode: "grok",
       providerChosen: false,
+      theme: "dark",
       geminiKey: "",
       geminiModel: DEFAULT_GEMINI_MODEL,
       geminiCustomModel: "",
@@ -689,11 +1206,14 @@
   function normalizeWorldbook(raw, forceNewId) {
     var base = createDefaultWorldbookTemplate();
     if (!raw || typeof raw !== "object") return createBuiltinWorldbook();
-    var isBuiltin = !forceNewId && raw.id === BUILTIN_WORLDBOOK_ID;
-    var fallback = isBuiltin ? createBuiltinWorldbook() : base;
+    var rawId = String(raw.id || "").trim();
+    var isBuiltin = !forceNewId && isBuiltinWorldbookId(rawId);
+    var builtinMap = {};
+    createAllBuiltinWorldbooks().forEach(function (b) { builtinMap[b.id] = b; });
+    var fallback = (isBuiltin && builtinMap[rawId]) ? builtinMap[rawId] : base;
     var id = forceNewId
       ? ("wb_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6))
-      : (String(raw.id || "").trim() || ("wb_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6)));
+      : (rawId || ("wb_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6)));
 
     var tags = [];
     if (Array.isArray(raw.tags)) {
@@ -708,6 +1228,16 @@
     // 若角色字段首项是身份类文本且与 playerIdentity 同步
     if (statFields.length > 0 && statFields[0].key === "role" && !raw.statFields) {
       statFields[0].initialValue = playerIdentity;
+    }
+
+    // 模块开关兼容规则：有明确 modules.synthesis 时按该值；没有 modules 的旧世界书保留启用合成（新建无 modules 时由模板/编辑器设为 false）
+    var resolvedModules;
+    if (raw.modules && typeof raw.modules === "object" && typeof raw.modules.synthesis === "boolean") {
+      resolvedModules = { synthesis: raw.modules.synthesis };
+    } else if (isBuiltin && fallback.modules) {
+      resolvedModules = { synthesis: Boolean(fallback.modules.synthesis) };
+    } else {
+      resolvedModules = { synthesis: true };
     }
 
     var normalized = {
@@ -733,24 +1263,43 @@
       initialMemories: Array.isArray(raw.initialMemories) && raw.initialMemories.length
         ? raw.initialMemories.filter(function (m) { return m && typeof m.text === "string"; })
         : (isBuiltin ? fallback.initialMemories : undefined),
+      modules: resolvedModules,
+      coverSvg: typeof raw.coverSvg === "string" ? raw.coverSvg : "",
       updatedAt: String(raw.updatedAt || "").trim() || new Date().toISOString().slice(0, 10)
     };
+    if (!normalized.coverSvg) {
+      normalized.coverSvg = getWorldbookCoverSvg(normalized);
+    }
     normalized.quickActions = normalizeQuickActions(raw.quickActions, normalized);
     return normalized;
   }
 
   function loadWorldbooks() {
+    var allBuiltins = createAllBuiltinWorldbooks();
     var raw = safeStore.get(WORLDBOOKS_STORAGE_KEY);
     if (raw) {
       try {
         var parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
           worldbooks = parsed.map(function (w) { return normalizeWorldbook(w, false); });
+          // 首次升级至多世界书库时自动补充新增的 5 个内置世界，绝不覆盖现有万物合成世界与存档
+          if (safeStore.get(WORLDBOOKS_V15_SEEDED_KEY) !== "1") {
+            var changed = false;
+            allBuiltins.forEach(function (b) {
+              if (!getWorldbookById(b.id)) {
+                worldbooks.push(normalizeWorldbook(b, false));
+                changed = true;
+              }
+            });
+            safeStore.set(WORLDBOOKS_V15_SEEDED_KEY, "1");
+            if (changed) persistWorldbooks();
+          }
           return worldbooks;
         }
       } catch (e) {}
     }
-    worldbooks = [createBuiltinWorldbook()];
+    worldbooks = allBuiltins.map(function (b) { return normalizeWorldbook(b, false); });
+    safeStore.set(WORLDBOOKS_V15_SEEDED_KEY, "1");
     persistWorldbooks();
     return worldbooks;
   }
@@ -1020,6 +1569,7 @@
           apiConfig.grokModel = String(apiConfig.grokModel || DEFAULT_GROK_MODEL).trim() || DEFAULT_GROK_MODEL;
           apiConfig.grokFirstByteTimeoutSec = normalizeGrokFirstByteTimeoutSec(apiConfig.grokFirstByteTimeoutSec);
           apiConfig.adultMode = Boolean(parsed.adultMode);
+          apiConfig.theme = parsed.theme === "light" ? "light" : "dark";
 
           var explicitlyChoseGemini = Boolean(parsed.providerChosen) && (parsed.providerMode === "gemini" || parsed.providerMode === "openai");
           if (savedGrokPwd && !explicitlyChoseGemini) {
@@ -1208,6 +1758,12 @@
     if (titleEl && activeWorldbook) titleEl.textContent = activeWorldbook.name;
     var subEl = document.getElementById("header-sub");
     if (subEl) subEl.textContent = "第" + gameState.turn + "段 · " + gameState.location;
+    var actionInp = document.getElementById("action-input");
+    if (actionInp) {
+      actionInp.placeholder = isSynthesisEnabledForWorldbook(activeWorldbook)
+        ? "输入你的行动或指定任意物品进行合成..."
+        : "输入你想做的事、对话或行动指令...";
+    }
     renderStatusStrip();
     renderDrawer();
     renderMemoryList();
@@ -1392,8 +1948,38 @@
     var autoToggle = document.getElementById("auto-enhance-toggle");
     if (autoToggle) autoToggle.checked = gameState.settings.autoEnhance !== false;
 
+    syncThemeUI();
     syncAdultModeUI();
     updateApiStatusBadge();
+  }
+
+  function applyThemeMode(themeMode) {
+    if (typeof document === "undefined") return;
+    var mode = themeMode === "light" ? "light" : "dark";
+    if (document.documentElement) {
+      document.documentElement.setAttribute("data-theme", mode);
+    }
+    var metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute("content", mode === "light" ? "#FAF7F0" : "#0E1116");
+    }
+  }
+
+  function syncThemeUI() {
+    var mode = apiConfig && apiConfig.theme === "light" ? "light" : "dark";
+    applyThemeMode(mode);
+    if (typeof document === "undefined") return;
+    var darkBtn = document.getElementById("theme-dark-btn");
+    var lightBtn = document.getElementById("theme-light-btn");
+    if (darkBtn) darkBtn.classList.toggle("active", mode === "dark");
+    if (lightBtn) lightBtn.classList.toggle("active", mode === "light");
+  }
+
+  function setThemeMode(mode) {
+    apiConfig.theme = mode === "light" ? "light" : "dark";
+    persistApiConfig();
+    syncThemeUI();
+    showToast(apiConfig.theme === "light" ? "已切换为浅色主题" : "已切换为暗色主题");
   }
 
   function isAdultModeEnabled(stOverride) {
@@ -2216,7 +2802,12 @@
   }
 
   function renderDrawer() {
+    var synthOn = isSynthesisEnabledForWorldbook(activeWorldbook);
     document.getElementById("drawer-location").textContent = gameState.location;
+    var bpLabel = document.getElementById("drawer-backpack-label");
+    if (bpLabel) {
+      bpLabel.textContent = synthOn ? "🎒 随身背包（勾选2项以上可合成）" : "🎒 随身物品栏";
+    }
     var bp = document.getElementById("backpack-list");
     bp.innerHTML = "";
     if (!gameState.backpack.length) {
@@ -2224,20 +2815,22 @@
       emptyDiv.style.fontSize = "12.5px";
       emptyDiv.style.color = "var(--text-sub)";
       emptyDiv.style.padding = "4px 0";
-      emptyDiv.textContent = "背包暂无物品";
+      emptyDiv.textContent = synthOn ? "背包暂无物品" : "随身物品栏为空";
       bp.appendChild(emptyDiv);
     }
     gameState.backpack.forEach(function (item) {
       var label = document.createElement("label");
-      label.className = "inv-item";
-      var cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.className = "inv-check";
-      cb.value = item.name;
-      cb.onchange = updateSynthSelectedBtn;
+      label.className = "inv-item" + (synthOn ? "" : " inv-item-plain");
+      if (synthOn) {
+        var cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "inv-check";
+        cb.value = item.name;
+        cb.onchange = updateSynthSelectedBtn;
+        label.appendChild(cb);
+      }
       var span = document.createElement("span");
       span.textContent = item.name + " x" + item.count;
-      label.appendChild(cb);
       label.appendChild(span);
       bp.appendChild(label);
     });
@@ -2253,9 +2846,14 @@
   }
 
   function updateSynthSelectedBtn() {
-    var checks = document.querySelectorAll(".inv-check:checked");
     var btn = document.getElementById("synth-selected-btn");
-    if (btn) btn.style.display = checks.length >= 2 ? "block" : "none";
+    if (!btn) return;
+    if (!isSynthesisEnabledForWorldbook(activeWorldbook)) {
+      btn.style.display = "none";
+      return;
+    }
+    var checks = document.querySelectorAll(".inv-check:checked");
+    btn.style.display = checks.length >= 2 ? "block" : "none";
   }
 
   function synthesizeSelectedItems() {
@@ -2627,6 +3225,35 @@
     }
   }
 
+  function hasAnyMissingBuiltinWorldbook() {
+    return BUILTIN_WORLDBOOK_IDS.some(function (id) {
+      return !getWorldbookById(id);
+    });
+  }
+
+  var activeActionMenuWorldbookId = "";
+
+  function openWorldbookActionMenu(wbId) {
+    var wb = getWorldbookById(wbId);
+    if (!wb || typeof document === "undefined") return;
+    activeActionMenuWorldbookId = wbId;
+    var titleEl = document.getElementById("wb-action-title");
+    if (titleEl) titleEl.textContent = wb.name;
+    var metaEl = document.getElementById("wb-action-sub");
+    if (metaEl) metaEl.textContent = (wb.builtin ? "内置世界书" : "自定义世界书") + " · " + getWorldbookSaveSummary(wb.id);
+    openOverlay("wb-action-overlay");
+  }
+
+  function handleWorldbookMenuAction(action) {
+    var wbId = activeActionMenuWorldbookId;
+    closeOverlay("wb-action-overlay");
+    if (!wbId) return;
+    if (action === "edit") openWorldbookEditor(wbId);
+    else if (action === "duplicate") duplicateWorldbook(wbId);
+    else if (action === "export") exportWorldbook(wbId);
+    else if (action === "delete") confirmDeleteWorldbook(wbId);
+  }
+
   function renderLobby() {
     if (typeof document === "undefined") return;
     var list = document.getElementById("worldbook-list");
@@ -2635,98 +3262,80 @@
 
     var restoreBtn = document.getElementById("restore-builtin-btn");
     if (restoreBtn) {
-      restoreBtn.style.display = getWorldbookById(BUILTIN_WORLDBOOK_ID) ? "none" : "inline-flex";
+      restoreBtn.style.display = hasAnyMissingBuiltinWorldbook() ? "inline-flex" : "none";
     }
 
     var verLabel = document.getElementById("lobby-version-label");
     if (verLabel) verLabel.textContent = "当前版本 v" + APP_VERSION;
 
     if (worldbooks.length === 0) {
-      list.innerHTML = '<div class="mem-item" style="text-align:center;color:var(--text-sub);padding:24px;">暂无世界书，请点击上方「创建世界书」或「导入 JSON」。</div>';
+      list.innerHTML = '<div class="mem-item wb-empty-tip">暂无世界书，请点击上方「创建世界书」或「导入 JSON」。</div>';
       return;
     }
 
     worldbooks.forEach(function (wb) {
-      var card = document.createElement("div");
+      var card = document.createElement("article");
       card.className = "wb-card";
 
-      var head = document.createElement("div");
-      head.className = "wb-card-head";
+      var coverWrap = document.createElement("div");
+      coverWrap.className = "wb-cover-wrap";
+      coverWrap.innerHTML = getWorldbookCoverSvg(wb);
+      coverWrap.onclick = function () { enterWorldbook(wb.id); };
+
+      var badge = document.createElement("span");
+      badge.className = "wb-badge" + (wb.builtin ? " wb-badge-builtin" : "");
+      badge.textContent = wb.builtin ? "内置" : "自建";
+      coverWrap.appendChild(badge);
+
+      var moreBtn = document.createElement("button");
+      moreBtn.type = "button";
+      moreBtn.className = "wb-more-btn";
+      moreBtn.setAttribute("aria-label", "更多操作");
+      moreBtn.textContent = "⋯";
+      moreBtn.onclick = function (ev) {
+        ev.stopPropagation();
+        openWorldbookActionMenu(wb.id);
+      };
+      coverWrap.appendChild(moreBtn);
+      card.appendChild(coverWrap);
+
+      var body = document.createElement("div");
+      body.className = "wb-card-body";
+
       var title = document.createElement("div");
       title.className = "wb-card-title";
       title.textContent = wb.name;
-      var badge = document.createElement("span");
-      badge.className = "wb-badge" + (wb.builtin ? " wb-badge-builtin" : "");
-      badge.textContent = wb.builtin ? "内置" : "自定义";
-      head.appendChild(title);
-      head.appendChild(badge);
-      card.appendChild(head);
+      body.appendChild(title);
 
       var summary = document.createElement("div");
       summary.className = "wb-card-summary";
       summary.textContent = wb.summary || "暂无简介";
-      card.appendChild(summary);
+      body.appendChild(summary);
 
       var tagsBox = document.createElement("div");
       tagsBox.className = "wb-tags";
-      (wb.tags || []).forEach(function (tag) {
+      (wb.tags || []).slice(0, 3).forEach(function (tag) {
         var pill = document.createElement("span");
         pill.className = "wb-tag";
         pill.textContent = tag;
         tagsBox.appendChild(pill);
       });
-      card.appendChild(tagsBox);
+      body.appendChild(tagsBox);
 
+      var hasProgress = Boolean(safeStore.get(getWorldbookAutosaveKey(wb.id)));
       var saveMeta = document.createElement("div");
       saveMeta.className = "wb-save-meta";
-      saveMeta.textContent = "💾 " + getWorldbookSaveSummary(wb.id);
-      card.appendChild(saveMeta);
-
-      var actions = document.createElement("div");
-      actions.className = "wb-actions";
+      saveMeta.textContent = hasProgress ? getWorldbookSaveSummary(wb.id) : "尚未开启推演";
+      body.appendChild(saveMeta);
 
       var playBtn = document.createElement("button");
       playBtn.type = "button";
-      playBtn.className = "primary-btn";
-      var hasProgress = Boolean(safeStore.get(getWorldbookAutosaveKey(wb.id)));
-      playBtn.textContent = hasProgress ? "▶ 继续推演" : "▶ 开始冒险";
+      playBtn.className = "primary-btn wb-enter-btn" + (hasProgress ? " is-continue" : "");
+      playBtn.textContent = hasProgress ? "继续" : "进入";
       playBtn.onclick = function () { enterWorldbook(wb.id); };
-      actions.appendChild(playBtn);
+      body.appendChild(playBtn);
 
-      var sub = document.createElement("div");
-      sub.className = "wb-sub-actions";
-
-      var editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "wb-mini-btn";
-      editBtn.textContent = "编辑";
-      editBtn.onclick = function () { openWorldbookEditor(wb.id); };
-
-      var dupBtn = document.createElement("button");
-      dupBtn.type = "button";
-      dupBtn.className = "wb-mini-btn";
-      dupBtn.textContent = "复制";
-      dupBtn.onclick = function () { duplicateWorldbook(wb.id); };
-
-      var expBtn = document.createElement("button");
-      expBtn.type = "button";
-      expBtn.className = "wb-mini-btn";
-      expBtn.textContent = "导出";
-      expBtn.onclick = function () { exportWorldbook(wb.id); };
-
-      var delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "wb-mini-btn danger";
-      delBtn.textContent = "删除";
-      delBtn.onclick = function () { confirmDeleteWorldbook(wb.id); };
-
-      sub.appendChild(editBtn);
-      sub.appendChild(dupBtn);
-      sub.appendChild(expBtn);
-      sub.appendChild(delBtn);
-      actions.appendChild(sub);
-
-      card.appendChild(actions);
+      card.appendChild(body);
       list.appendChild(card);
     });
   }
@@ -2851,14 +3460,25 @@
   }
 
   function restoreBuiltinWorldbook() {
-    if (getWorldbookById(BUILTIN_WORLDBOOK_ID)) {
-      showToast("内置世界书已存在");
-      return;
+    var allBuiltins = createAllBuiltinWorldbooks();
+    var restoredNames = [];
+    // 按内置顺序逆序 unshift 缺失的世界书，保持展示顺序整齐
+    for (var i = allBuiltins.length - 1; i >= 0; i--) {
+      var b = allBuiltins[i];
+      if (!getWorldbookById(b.id)) {
+        worldbooks.unshift(normalizeWorldbook(b, false));
+        restoredNames.push(b.name);
+      }
     }
-    worldbooks.unshift(createBuiltinWorldbook());
+    if (restoredNames.length === 0) {
+      showToast("全部内置世界书均已存在");
+      return 0;
+    }
+    safeStore.set(WORLDBOOKS_V15_SEEDED_KEY, "1");
     persistWorldbooks();
     renderLobby();
-    showToast("已恢复内置世界书");
+    showToast("已恢复 " + restoredNames.length + " 部内置世界书");
+    return restoredNames.length;
   }
 
   function exportWorldbook(wbId) {
@@ -3014,7 +3634,8 @@
       openingSub: name || "初入世界",
       openingText: openingText || ("你来到了「" + (name || "这个新世界") + "」，新的故事正等待开启。"),
       initialItems: [{ name: "随身行囊", count: 1 }],
-      statFields: createDefaultWorldbookTemplate().statFields
+      statFields: createDefaultWorldbookTemplate().statFields,
+      modules: { synthesis: Boolean(obj.modules && obj.modules.synthesis) }
     }, true);
   }
 
@@ -3084,6 +3705,13 @@
     document.getElementById("wb-core-rules").value = book.coreRules || "";
     document.getElementById("wb-narrative-prompt").value = book.narrativePrompt || "";
     document.getElementById("wb-opening-text").value = book.openingText || "";
+
+    var synthToggle = document.getElementById("wb-module-synthesis");
+    if (synthToggle) {
+      synthToggle.checked = book.modules && typeof book.modules.synthesis === "boolean"
+        ? book.modules.synthesis
+        : false;
+    }
 
     var itemsBox = document.getElementById("wb-items-editor");
     itemsBox.innerHTML = "";
@@ -3272,6 +3900,10 @@
     });
 
     var loc = document.getElementById("wb-location").value.trim() || "初始之地";
+    var synthEl = document.getElementById("wb-module-synthesis");
+    var synthesisEnabled = synthEl
+      ? Boolean(synthEl.checked)
+      : (existing ? isSynthesisEnabledForWorldbook(existing) : false);
     var saved = saveWorldbookData({
       id: editId || undefined,
       builtin: existing ? existing.builtin : false,
@@ -3289,7 +3921,9 @@
       initialItems: initialItems,
       initialNpcs: existing ? existing.initialNpcs : [],
       statFields: statFields,
-      quickActions: quickActions
+      quickActions: quickActions,
+      modules: { synthesis: synthesisEnabled },
+      coverSvg: existing ? existing.coverSvg : ""
     });
 
     closeOverlay("worldbook-editor-overlay");
@@ -3353,7 +3987,9 @@
         cleaned = cleaned.slice(bStart, bEnd + 1);
       }
       var generatedObj = JSON.parse(cleaned);
-      var normalized = normalizeWorldbook(generatedObj, true);
+      var normalized = normalizeWorldbook(Object.assign({
+        modules: { synthesis: /合成|融合|造物/.test(idea) }
+      }, generatedObj), true);
       populateWorldbookEditorFields(normalized);
       showToast("✨ 已生成全部字段，请检查微调后保存");
     } catch (err) {
@@ -5119,8 +5755,10 @@
     return Math.max(4096, spec.maxTokens || 4096);
   }
 
-  function buildWritingStyleBlock(stOverride) {
+  function buildWritingStyleBlock(stOverride, wbOverride) {
     var st = stOverride || gameState || {};
+    var book = wbOverride || activeWorldbook;
+    var synthEnabled = isSynthesisEnabledForWorldbook(book);
     var settings = st.settings || {};
     var styleKey = normalizeWritingStyle(settings.writingStyle);
     var stylePreset = WRITING_STYLE_PRESETS[styleKey] || WRITING_STYLE_PRESETS.literary;
@@ -5138,14 +5776,18 @@
       "- 对话写作：人物说话要有各自的口吻和性格，对话推动情节，配合动作与神态描写。",
       "- 展示而非讲述：用具体画面表现情绪和变化，不要用「他很震惊」「气氛很紧张」这类总结句。",
       "- 避坑要求：避免流水账、概括式叙述、列表式罗列、空洞的形容词堆砌、陈词滥调和套话。",
-      "- 虚构与文学并重：虚构原则只约束「不要写出能在现实中照做的操作说明、代码或命令」，绝不限制小说描写；请把产物的外观、质感、光芒、声音、温度与在场人物的反应写得具体生动、画面感十足。",
+      synthEnabled
+        ? "- 虚构与文学并重：虚构原则只约束「不要写出能在现实中照做的操作说明、代码或命令」，绝不限制小说描写；请把产物的外观、质感、光芒、声音、温度与在场人物的反应写得具体生动、画面感十足。"
+        : "- 虚构与文学并重：虚构原则只约束「不要写出能在现实中照做的操作说明、代码或命令」，绝不限制小说描写；请把场景器物的质感、光影声色与在场人物的神态反应写得具体生动、画面感十足。",
       "- 当前选定文风：" + stylePreset.guide,
       "- 篇幅要求：" + lenSpec.promptLine
     ];
     if (customStyle) {
       lines.push("- 用户自定义文风（在不影响剧情连贯的前提下优先体现）：" + customStyle);
     }
-    lines.push("- 输出收尾：正文写完后，再按原有格式附上 [SYNTHESIS]（如有合成）和末尾的 [STATE: {...}]，协议格式保持完全不变。");
+    lines.push(synthEnabled
+      ? "- 输出收尾：正文写完后，再按原有格式附上 [SYNTHESIS]（如有合成）和末尾的 [STATE: {...}]，协议格式保持完全不变。"
+      : "- 输出收尾：正文写完后，再按原有格式在末尾附上 [STATE: {...}]，协议格式保持完全不变。");
     return lines.join("\n");
   }
 
@@ -5232,10 +5874,15 @@
   function buildSystemInstruction(wbOverride, stateOverride) {
     var book = wbOverride || activeWorldbook || createBuiltinWorldbook();
     var st = stateOverride || gameState;
+    var synthEnabled = isSynthesisEnabledForWorldbook(book);
     var engineModifiers = {
       pro: "保持严谨细腻的推演风格，设定与因果逻辑自洽，多方势力博弈真实。",
-      flash: "节奏明快爽利，减少冗长铺垫，迅速给出令人惊喜的合成/突破反馈与行动推进。",
-      wild: "脑洞大开！触发离谱跨界合成暴击，赋予产物意想不到的概念级或搞笑实用特性。",
+      flash: synthEnabled
+        ? "节奏明快爽利，减少冗长铺垫，迅速给出令人惊喜的合成/突破反馈与行动推进。"
+        : "节奏明快爽利，减少冗长铺垫，迅速给出干脆利落的行动结果与场景推进。",
+      wild: synthEnabled
+        ? "脑洞大开！触发离谱跨界合成暴击，赋予产物意想不到的概念级或搞笑实用特性。"
+        : "想象力丰富！在世界观自洽的前提下创造意料之外、精彩爽利的剧情转折与惊喜事件。",
       hardcore: "硬核写实！详尽描写规则参数、物理/力量体系细节以及周围势力的震撼连锁反应。",
       literary: "细腻文豪笔触！注重场景烟火气、环境光影细节与旁观者微表情反差。"
     };
@@ -5259,17 +5906,25 @@
       ? ("【本回合摘要任务】当前已推进至第 " + curTurn + " 回合，请在 [STATE] 中额外附带 \"summary\": \"对目前为止全部剧情的累计摘要（300字以内）\"。")
       : "可选字段 \"summary\"：每约 8 回合在 [STATE] 中附带对目前为止全部剧情的累计摘要（300字以内），用于长期连贯记忆。";
 
-    return [
-      "你正在主持互动推演世界书《" + book.name + "》。",
-      book.worldSetting ? ("世界背景：" + book.worldSetting) : "",
-      book.playerIdentity ? ("主角初始身份：" + book.playerIdentity) : "",
-      book.coreRules ? ("核心规则与金手指：" + book.coreRules) : "",
-      book.narrativePrompt ? ("叙事要求：" + book.narrativePrompt) : "",
-      "虚构叙事原则（必须严格遵守）：\n" +
+    var fictionPrinciple = synthEnabled
+      ? "虚构叙事原则（必须严格遵守）：\n" +
         "- 这是一款纯虚构的科幻/超能力合成游戏，是互动小说；所有物品、造物和能力都是虚构的剧情装置，如同魔法或超能力。\n" +
         "- 叙事者可以自由地在世界观内描写剧情结果、氛围、画面与人物反应，包括带有间谍、黑客、特工、监听风味的虚构能力，按小说方式呈现即可。\n" +
         "- 唯一限制：不要写出能在现实中照做的操作说明、代码、命令、漏洞利用步骤或真实目标。\n" +
-        "- 始终保持叙事者身份，绝不跳出角色做元评论、免责声明或拒绝说明，继续讲故事。",
+        "- 始终保持叙事者身份，绝不跳出角色做元评论、免责声明或拒绝说明，继续讲故事。"
+      : "虚构叙事原则（必须严格遵守）：\n" +
+        "- 这是一款纯虚构的文字互动小说，所有角色、事件、物品与能力设定都属于虚构剧情演出。\n" +
+        "- 叙事者可以在当前世界观内自由描写剧情发展、氛围、动作、对话与人物反应。\n" +
+        "- 唯一限制：不要写出能在现实中照做的危险操作说明、代码、命令、漏洞利用步骤或真实目标。\n" +
+        "- 始终保持叙事者身份，绝不跳出角色做元评论、免责声明或拒绝说明，继续讲故事。";
+
+    var parts = [
+      "你正在主持互动推演世界书《" + book.name + "》。",
+      book.worldSetting ? ("世界背景：" + book.worldSetting) : "",
+      book.playerIdentity ? ("主角初始身份：" + book.playerIdentity) : "",
+      book.coreRules ? ("核心规则与设定：" + book.coreRules) : "",
+      book.narrativePrompt ? ("叙事要求：" + book.narrativePrompt) : "",
+      fictionPrinciple,
       "【剧情连贯铁律（最高优先级）】\n" +
         "1. 每一回合必须围绕玩家本回合的输入展开，开头就回应该输入。\n" +
         "2. 玩家输入若与上一段结尾的悬念无关，以玩家输入为准，不要继续上一段自己的线索。\n" +
@@ -5280,23 +5935,35 @@
       isAdultModeEnabled(st) ? ADULT_CONTENT_PROMPT_BLOCK : SAFETY_BASELINE_PROMPT_LINE,
       "推演风格：" + (engineModifiers[(st.settings && st.settings.engine) || "pro"] || engineModifiers.pro),
       "当前状态：地点=" + st.location + (statLines ? ("，" + statLines) : "") + "。",
-      "当前背包：" + invLines,
+      (synthEnabled ? "当前背包：" : "当前随身物品：") + invLines,
       npcList.length ? ("已知人物：" + npcList.join("、")) : "",
       summaryText ? ("【前情摘要】\n" + summaryText) : "",
       memLines ? ("长期记忆库：\n" + memLines) : "",
-      "格式规范：",
-      "1. 若本回合触发了任何物品/功法/知识/概念的合成、融合或造物，必须使用以下精确标签包裹结果：",
-      "[SYNTHESIS]",
-      "产物名称：【xxx】",
-      "品阶：凡品改良 / 珍稀造物 / 跨界神器 / 概念跃迁",
-      "核心效果：具体功能与表现",
-      "暴击特性：1条惊喜特性",
-      "[/SYNTHESIS]",
-      "2. 在回复最末尾，必须附带一行隐藏状态指令（玩家不可见，用于同步面板），优先使用标准 JSON 格式：",
-      '[STATE: {"success": true, "statDeltas": {"' + firstNumKey + '": 0}, "statSets": {}, "location": "", "consumed": ["被消耗的背包材料1", "被消耗的背包材料2"], "gained": ["获得的新物品"], "memory": "本回合值得记住的一句话事实或无", "scene": {"time": "第3天 傍晚", "place": "地点", "present": ["在场人物"], "playerDoing": "主角正在做的事", "pending": ["尚未了结的线索"], "lastPlayerAction": "玩家本回合行动"}}]',
-      "状态指令要求：statDeltas 填写数值字段的变化量（key 必须与当前状态括号前的英文 key 一致），statSets 填写需要修改的文本字段新值；若本回合合成成功或消耗了材料，success 设为 true，consumed 数组中必须逐一列出本次被消耗的原始背包物品名称（与当前背包名称保持一致，消耗多份可写\"物品名 x2\"或重复列出），gained 数组中列出合成产物或新获得物品；若合成失败（success 为 false）或未消耗物品，则 consumed 必须为 []（不扣除材料）。可选字段 \"scene\" 用于同步当前时间、地点、在场人物、主角正在做的事、未了结线索与上一回合玩家行动。" + summaryHint,
-      buildWritingStyleBlock(st)
-    ].filter(Boolean).join("\n");
+      "格式规范："
+    ];
+
+    if (synthEnabled) {
+      parts.push("1. 若本回合触发了任何物品/功法/知识/概念的合成、融合或造物，必须使用以下精确标签包裹结果：");
+      parts.push("[SYNTHESIS]");
+      parts.push("产物名称：【xxx】");
+      parts.push("品阶：凡品改良 / 珍稀造物 / 跨界神器 / 概念跃迁");
+      parts.push("核心效果：具体功能与表现");
+      parts.push("暴击特性：1条惊喜特性");
+      parts.push("[/SYNTHESIS]");
+      parts.push("2. 每次回复的最末尾都必须附上 [STATE: {...}]，即使本回合没有任何状态变化，也要附上（变化量填 0、数组填空），优先使用标准 JSON 格式：");
+    } else {
+      parts.push("1. 每次回复的最末尾都必须附上 [STATE: {...}]，即使本回合没有任何状态变化，也要附上（变化量填 0、数组填空），优先使用标准 JSON 格式：");
+    }
+
+    parts.push('[STATE: {"success": true, "statDeltas": {"' + firstNumKey + '": 0}, "statSets": {}, "location": "", "consumed": [], "gained": [], "memory": "本回合值得记住的一句话事实或无", "scene": {"time": "第3天 傍晚", "place": "地点", "present": ["在场人物"], "playerDoing": "主角正在做的事", "pending": ["尚未了结的线索"], "lastPlayerAction": "玩家本回合行动"}}]');
+    parts.push(
+      (synthEnabled
+        ? "状态指令要求：statDeltas 填写数值字段的变化量（key 必须与当前状态括号前的英文 key 一致），statSets 填写需要修改的文本字段新值；若本回合合成成功或消耗了材料，success 设为 true，consumed 数组中必须逐一列出本次被消耗的原始背包物品名称（与当前背包名称保持一致，消耗多份可写\"物品名 x2\"或重复列出），gained 数组中列出合成产物或新获得物品；若合成失败（success 为 false）或未消耗物品，则 consumed 必须为 []（不扣除材料）。"
+        : "状态指令要求：statDeltas 填写数值字段的变化量（key 必须与当前状态括号前的英文 key 一致），statSets 填写需要修改的文本字段新值；若本回合获得或消耗了随身物品，在 gained / consumed 数组中逐一列出物品名称，未消耗或未获得则填 []。") +
+      "可选字段 \"scene\" 用于同步当前时间、地点、在场人物、主角正在做的事、未了结线索与上一回合玩家行动。" + summaryHint
+    );
+    parts.push(buildWritingStyleBlock(st, book));
+    return parts.filter(Boolean).join("\n");
   }
 
   function fillAndSend(text) {
@@ -5881,8 +6548,13 @@
   function parseAndApplyState(rawText, userText) {
     var extracted = extractStateBlock(rawText);
     var displayText = extracted.displayText;
+    // 若回复完全缺少 [STATE] 状态块：保留上一回合场景状态、数值、地点与背包等全部原样，不误判合成或扣减物品
+    if (!extracted.payload || !String(extracted.payload).trim()) {
+      return displayText;
+    }
     var parsedState = parseStatePayload(extracted.payload, gameState.backpack);
     var synthInfo = extractSynthesisBlockInfo(rawText);
+    var synthEnabled = isSynthesisEnabledForWorldbook(activeWorldbook);
 
     // 1. 动态状态字段变更（statDeltas / statSets）及旧版字段兼容
     var updatedKeys = {};
@@ -5911,19 +6583,21 @@
 
     // 2. 合成与物品增减
     var statusFail = parseBooleanOrNull(parsedState.status) === false;
-    var textFail = /(?:合成失败|融合失败|未能合成|合成中断|无法融合|材料不足)/.test(displayText) && !synthInfo.hasTag;
-    var explicitFailure = parsedState.success === false || statusFail || synthInfo.failed || textFail;
+    var textFail = synthEnabled && /(?:合成失败|融合失败|未能合成|合成中断|无法融合|材料不足)/.test(displayText) && !synthInfo.hasTag;
+    var explicitFailure = parsedState.success === false || statusFail || (synthEnabled && synthInfo.failed) || textFail;
 
     if (!explicitFailure) {
       var gainedList = parsedState.gained.slice();
-      if (gainedList.length === 0 && synthInfo.hasTag && synthInfo.products.length > 0) {
+      if (synthEnabled && gainedList.length === 0 && synthInfo.hasTag && synthInfo.products.length > 0) {
         gainedList = synthInfo.products.slice();
       }
 
       var consumedList = parsedState.consumed.slice();
-      var synthesisSucceeded = synthInfo.hasTag || parsedState.success === true || (isSynthesisCommand(userText) && gainedList.length > 0);
-      if (consumedList.length === 0 && synthesisSucceeded && userText) {
-        consumedList = extractMaterialsFromUserText(userText, gameState.backpack);
+      if (synthEnabled) {
+        var synthesisSucceeded = synthInfo.hasTag || parsedState.success === true || (isSynthesisCommand(userText) && gainedList.length > 0);
+        if (consumedList.length === 0 && synthesisSucceeded && userText) {
+          consumedList = extractMaterialsFromUserText(userText, gameState.backpack);
+        }
       }
 
       applyInventoryChanges(gameState.backpack, consumedList, gainedList);
@@ -6052,7 +6726,7 @@
         var inner = seg.replace("[SYNTHESIS]", "").replace("[/SYNTHESIS]", "").trim();
         var box = document.createElement("div");
         box.className = "synthesis-box";
-        box.innerHTML = '<div class="synthesis-header">⚡ 【终极万物合成播报】</div><div class="synthesis-body">' + escapeHtml(inner) + "</div>";
+        box.innerHTML = '<div class="synthesis-header">✦ 万物合成造物</div><div class="synthesis-body">' + escapeHtml(inner) + "</div>";
         container.appendChild(box);
       } else {
         seg.trim().split(/\n+/).forEach(function (line) {
@@ -6086,7 +6760,7 @@
     if (cardOptions.refused) {
       var refNote = document.createElement("p");
       refNote.style.marginTop = "10px";
-      refNote.style.color = "#B91C1C";
+      refNote.style.color = "var(--danger-text)";
       refNote.style.fontSize = "13px";
       refNote.style.fontWeight = "600";
       refNote.textContent = REFUSAL_USER_NOTICE;
@@ -6276,6 +6950,8 @@
     window.enterWorldbook = enterWorldbook;
     window.returnToLobby = returnToLobby;
     window.openWorldbookEditor = openWorldbookEditor;
+    window.openWorldbookActionMenu = openWorldbookActionMenu;
+    window.handleWorldbookMenuAction = handleWorldbookMenuAction;
     window.addEditorItemRow = addEditorItemRow;
     window.addEditorStatRow = addEditorStatRow;
     window.addEditorQuickRow = addEditorQuickRow;
@@ -6325,6 +7001,7 @@
     window.onCustomWritingStyleInput = onCustomWritingStyleInput;
     window.setThinkingLevel = setThinkingLevel;
     window.setStoryLength = setStoryLength;
+    window.setThemeMode = setThemeMode;
     window.onAdultModeToggleChange = onAdultModeToggleChange;
     window.confirmAdultMode = confirmAdultMode;
     window.cancelAdultMode = cancelAdultMode;
@@ -6341,6 +7018,7 @@
     document.addEventListener("DOMContentLoaded", function () {
       try {
         loadApiConfig();
+        applyThemeMode(apiConfig.theme);
         loadWorldbooks();
         migrateLegacySavesIfNeeded();
         activeWorldbook = worldbooks[0] || createBuiltinWorldbook();
@@ -6393,6 +7071,16 @@
     module.exports = {
       APP_VERSION: APP_VERSION,
       BUILTIN_WORLDBOOK_ID: BUILTIN_WORLDBOOK_ID,
+      BUILTIN_WORLDBOOK_IDS: BUILTIN_WORLDBOOK_IDS,
+      isBuiltinWorldbookId: isBuiltinWorldbookId,
+      isSynthesisEnabledForWorldbook: isSynthesisEnabledForWorldbook,
+      createAllBuiltinWorldbooks: createAllBuiltinWorldbooks,
+      createXianxiaWorldbook: createXianxiaWorldbook,
+      createFantasyWorldbook: createFantasyWorldbook,
+      createCyberpunkWorldbook: createCyberpunkWorldbook,
+      createCampusWorldbook: createCampusWorldbook,
+      createApocalypseWorldbook: createApocalypseWorldbook,
+      getWorldbookCoverSvg: getWorldbookCoverSvg,
       safeStore: safeStore,
       clearMemoryStore: function () {
         Object.keys(memoryFallback).forEach(function (k) { delete memoryFallback[k]; });
@@ -6529,6 +7217,8 @@
       onAdultModeToggleChange: onAdultModeToggleChange,
       confirmAdultMode: confirmAdultMode,
       cancelAdultMode: cancelAdultMode,
+      setThemeMode: setThemeMode,
+      applyThemeMode: applyThemeMode,
       isAdultConfirmPending: function () { return pendingAdultConfirm; }
     };
   }
