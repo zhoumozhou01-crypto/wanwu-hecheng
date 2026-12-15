@@ -108,14 +108,14 @@ var app = require("./app.js");
 async function runV181Tests() {
   // 1. HTML 与 CSS 结构：大厅全屏按钮、全局伪全屏样式覆盖所有视图（含大厅与亮/暗主题背景）
   (function testLobbyButtonAndGlobalPseudoCss() {
-    assert.strictEqual(app.APP_VERSION, "1.10.0");
+    assert.strictEqual(app.APP_VERSION, "1.11.0");
     var verJson = JSON.parse(fs.readFileSync(path.join(__dirname, "version.json"), "utf8"));
-    assert.strictEqual(verJson.version, "1.10.0");
+    assert.strictEqual(verJson.version, "1.11.0");
 
     var html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
     assert(html.indexOf('id="lobby-fullscreen-btn"') !== -1, "大厅顶部应有全屏按钮");
-    assert(html.indexOf("style.css?v=1.10.0") !== -1);
-    assert(html.indexOf("app.js?v=1.10.0") !== -1);
+    assert(html.indexOf("style.css?v=1.11.0") !== -1);
+    assert(html.indexOf("app.js?v=1.11.0") !== -1);
 
     var css = fs.readFileSync(path.join(__dirname, "style.css"), "utf8");
     assert(css.indexOf("body.is-pseudo-fullscreen .app-view") !== -1, "伪全屏样式应覆盖所有 .app-view");

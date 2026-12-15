@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.10.0";
+  var APP_VERSION = "1.11.0";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var HEADER_COLLAPSED_STORAGE_KEY = "synth_earth_header_collapsed";
   var FULLSCREEN_PREF_STORAGE_KEY = "synth_earth_fullscreen_pref";
@@ -1039,7 +1039,8 @@
         affection: inferred.affection,
         relation: inferred.relation,
         location: "",
-        notes: "",
+        notes: typeof raw.notes === "string" ? raw.notes.trim() : "",
+        avatarKey: typeof raw.avatarKey === "string" ? raw.avatarKey.trim() : "",
         known: true
       };
     }
@@ -1057,6 +1058,7 @@
       relation: (typeof raw.relation === "string" && raw.relation.trim()) ? raw.relation.trim() : inferredObj.relation,
       location: typeof raw.location === "string" ? raw.location.trim() : "",
       notes: typeof raw.notes === "string" ? raw.notes.trim() : "",
+      avatarKey: typeof raw.avatarKey === "string" ? raw.avatarKey.trim() : "",
       known: raw.known !== false
     };
   }
@@ -1074,6 +1076,7 @@
         var existing = out[indexByKey[key]];
         if (!existing.role && npc.role) existing.role = npc.role;
         if (!existing.notes && npc.notes) existing.notes = npc.notes;
+        if (!existing.avatarKey && npc.avatarKey) existing.avatarKey = npc.avatarKey;
       } else {
         indexByKey[key] = out.length;
         out.push(npc);
@@ -1130,6 +1133,7 @@
       if (typeof u.relation === "string" && u.relation.trim()) cur.relation = u.relation.trim();
       if (typeof u.location === "string" && u.location.trim()) cur.location = u.location.trim();
       if (typeof u.notes === "string" && u.notes.trim()) cur.notes = u.notes.trim();
+      if (typeof u.avatarKey === "string" && u.avatarKey.trim()) cur.avatarKey = u.avatarKey.trim();
       if (u.known === true || u.known === false) cur.known = u.known;
       if (u.affection !== null && u.affection !== undefined && typeof u.affection === "number" && isFinite(u.affection)) {
         cur.affection = clampAffection(u.affection, cur.affection);
@@ -1577,7 +1581,8 @@
       appearance: String(raw.appearance || "").trim().slice(0, 120),
       personality: String(raw.personality || "").trim().slice(0, 120),
       background: String(raw.background || "").trim().slice(0, 180),
-      note: String(raw.note || "").trim().slice(0, 80)
+      note: String(raw.note || "").trim().slice(0, 80),
+      avatarKey: typeof raw.avatarKey === "string" ? raw.avatarKey.trim() : ""
     };
   }
 
@@ -1776,6 +1781,7 @@
       customModel: "",
       grokModel: DEFAULT_GROK_MODEL,
       grokFirstByteTimeoutSec: DEFAULT_GROK_FIRST_BYTE_TIMEOUT_SEC,
+      imageStyle: "anime",
       adultMode: false,
       adultExplicitness: DEFAULT_ADULT_EXPLICITNESS
     };
@@ -2389,7 +2395,8 @@
       mergedOpening = {
         title: typeof parsed.openingEntry.title === "string" && parsed.openingEntry.title.trim() ? parsed.openingEntry.title.trim() : "第 1 段 · 专属序章",
         sub: typeof parsed.openingEntry.sub === "string" ? parsed.openingEntry.sub.trim() : mergedLoc,
-        text: parsed.openingEntry.text.trim()
+        text: parsed.openingEntry.text.trim(),
+        imageKey: typeof parsed.openingEntry.imageKey === "string" ? parsed.openingEntry.imageKey.trim() : ""
       };
     }
 
@@ -2408,7 +2415,9 @@
       locations: mergedLocations,
       suggestions: mergedSuggestions,
       memories: Array.isArray(parsed.memories) ? parsed.memories.filter(function (m) { return m && typeof m === "object" && typeof m.text === "string"; }) : def.memories,
-      history: Array.isArray(parsed.history) ? parsed.history.filter(function (h) { return h && typeof h === "object" && typeof h.text === "string"; }) : [],
+      history: Array.isArray(parsed.history)
+        ? parsed.history.filter(function (h) { return h && typeof h === "object" && typeof h.text === "string"; })
+        : [],
       openingEntry: mergedOpening,
       scene: mergedScene,
       storySummary: typeof parsed.storySummary === "string" ? parsed.storySummary.trim() : "",
@@ -2580,6 +2589,7 @@
             : DEFAULT_FALLBACK_CHAIN.slice();
           apiConfig.grokModel = String(apiConfig.grokModel || DEFAULT_GROK_MODEL).trim() || DEFAULT_GROK_MODEL;
           apiConfig.grokFirstByteTimeoutSec = normalizeGrokFirstByteTimeoutSec(apiConfig.grokFirstByteTimeoutSec);
+          apiConfig.imageStyle = parsed.imageStyle === "realistic" ? "realistic" : "anime";
           apiConfig.adultMode = Boolean(parsed.adultMode);
           apiConfig.adultExplicitness = normalizeAdultExplicitness(parsed.adultExplicitness);
           apiConfig.theme = parsed.theme === "light" ? "light" : "dark";
@@ -2687,6 +2697,10 @@
     var cKeyEl = document.getElementById("custom-api-key");
     var cModEl = document.getElementById("custom-model-id");
     var grokModEl = document.getElementById("grok-model-select");
+    var grokImgStyleEl = document.getElementById("grok-image-style-select");
+    if (grokImgStyleEl) {
+      grokImgStyleEl.value = apiConfig.imageStyle === "realistic" ? "realistic" : "anime";
+    }
     var grokTimeEl = document.getElementById("grok-first-byte-timeout-sec");
     if (gKeyEl) apiConfig.geminiKey = gKeyEl.value.trim();
     if (gSelEl && gSelEl.value !== "__custom__") apiConfig.geminiModel = gSelEl.value;
@@ -2763,6 +2777,7 @@
 
   // ========== 安卓 APK 外壳环境识别、安全全屏屏蔽与硬件返回键处理 ==========
   var OVERLAY_BACK_ORDER = [
+    "image-viewer-overlay",
     "npc-chat-overlay",
     "saves-overlay",
     "new-game-persona-overlay",
@@ -3207,14 +3222,42 @@
       var head = document.createElement("div");
       head.className = "sim-card-head";
       var left = document.createElement("div");
-      left.className = "sim-card-title";
-      left.textContent = npc.name;
+      left.className = "npc-card-left";
+
+      var avatarBox = document.createElement("div");
+      avatarBox.className = "char-avatar-box npc-card-avatar";
+      var avatarKey = npc.avatarKey || getNpcPortraitImageKey(npc.name);
+      var avatarPlaceholder = document.createElement("span");
+      avatarPlaceholder.className = "char-avatar-placeholder";
+      avatarPlaceholder.textContent = npc.name.charAt(0) || "角";
+      avatarBox.appendChild(avatarPlaceholder);
+      if (avatarKey) {
+        var avatarImg = document.createElement("img");
+        avatarImg.className = "char-avatar-img";
+        avatarImg.alt = npc.name + " 形象";
+        avatarImg.style.display = "none";
+        avatarImg.onclick = function (ev) {
+          if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+          openImageViewerModal(avatarKey, npc.name + " · 角色形象");
+        };
+        avatarBox.appendChild(avatarImg);
+        hydrateImageElement(avatarImg, avatarKey, function () {
+          avatarPlaceholder.style.display = "none";
+          avatarImg.style.display = "block";
+        });
+      }
+      left.appendChild(avatarBox);
+
+      var titleWrap = document.createElement("div");
+      titleWrap.className = "sim-card-title";
+      titleWrap.textContent = npc.name;
       if (npc.role) {
         var roleSpan = document.createElement("span");
         roleSpan.className = "sim-card-role";
         roleSpan.textContent = " · " + npc.role;
-        left.appendChild(roleSpan);
+        titleWrap.appendChild(roleSpan);
       }
+      left.appendChild(titleWrap);
       var relBadge = document.createElement("span");
       relBadge.className = "sim-badge" + (npc.affection < 0 ? " is-hostile" : (npc.affection >= 70 ? " is-warm" : ""));
       relBadge.textContent = npc.relation || "相识";
@@ -3252,6 +3295,15 @@
 
       var chatRow = document.createElement("div");
       chatRow.className = "npc-card-actions";
+      var genAvatarBtn = document.createElement("button");
+      genAvatarBtn.type = "button";
+      genAvatarBtn.className = "mini-btn";
+      genAvatarBtn.textContent = npc.avatarKey ? "🔄 重绘形象" : "🎨 生成形象";
+      genAvatarBtn.onclick = function () {
+        handleGenerateNpcPortraitClick(npc.name, genAvatarBtn);
+      };
+      chatRow.appendChild(genAvatarBtn);
+
       var chatBtn = document.createElement("button");
       chatBtn.type = "button";
       chatBtn.className = "secondary-btn npc-chat-btn";
@@ -3498,6 +3550,10 @@
     var grokPwdEl = document.getElementById("grok-password");
     if (grokPwdEl && document.activeElement !== grokPwdEl) {
       grokPwdEl.value = getGrokPassword();
+    }
+    var grokImgStyleEl = document.getElementById("grok-image-style-select");
+    if (grokImgStyleEl) {
+      grokImgStyleEl.value = apiConfig.imageStyle === "realistic" ? "realistic" : "anime";
     }
     var grokTimeEl = document.getElementById("grok-first-byte-timeout-sec");
     if (grokTimeEl) grokTimeEl.value = String(getGrokFirstByteTimeoutSec());
@@ -5328,6 +5384,7 @@
       p.textContent = trimmed;
       card.appendChild(p);
     });
+    attachStorySceneImageUi(card, -1, customOpening && customOpening.imageKey ? customOpening.imageKey : "");
     return card;
   }
 
@@ -5356,10 +5413,16 @@
       } else if (item.isOpening) {
         appendStoryCard(item.turn || 1, item.text, false, {
           titleOverride: (gameState.openingEntry && gameState.openingEntry.title) || "第 1 段 · 专属序章",
-          subOverride: (gameState.openingEntry && gameState.openingEntry.sub) || gameState.location
+          subOverride: (gameState.openingEntry && gameState.openingEntry.sub) || gameState.location,
+          historyIndex: idx,
+          imageKey: item.imageKey || (gameState.openingEntry && gameState.openingEntry.imageKey) || ""
         });
       } else {
-        appendStoryCard(item.turn, item.text, idx === lastAiIndex, { refused: Boolean(item.refused) });
+        appendStoryCard(item.turn, item.text, idx === lastAiIndex, {
+          refused: Boolean(item.refused),
+          historyIndex: idx,
+          imageKey: item.imageKey || ""
+        });
       }
     });
   }
@@ -8635,7 +8698,12 @@
         isOoc: oocCheck.isOoc,
         synthMaterials: overrideOpts.synthMaterials
       });
-      appendStoryCard(applied.turn, applied.displayText, true, { refused: applied.refused });
+      var newHistIdx = (gameState && Array.isArray(gameState.history)) ? (gameState.history.length - 1) : -1;
+      appendStoryCard(applied.turn, applied.displayText, true, {
+        refused: applied.refused,
+        historyIndex: newHistIdx,
+        imageKey: (newHistIdx >= 0 && gameState.history[newHistIdx] && gameState.history[newHistIdx].imageKey) || ""
+      });
       syncUI();
       persistAutoSave();
     } catch (err) {
@@ -9427,6 +9495,8 @@
       refNote.style.fontWeight = "600";
       refNote.textContent = REFUSAL_USER_NOTICE;
       card.appendChild(refNote);
+    } else if (cardOptions.historyIndex !== undefined && cardOptions.historyIndex !== null) {
+      attachStorySceneImageUi(card, cardOptions.historyIndex, cardOptions.imageKey || "");
     }
 
     if (showRewrite) {
@@ -9853,8 +9923,24 @@
 
     var nameEl = document.getElementById("npc-chat-title");
     var subEl = document.getElementById("npc-chat-subtitle");
+    var avatarEl = document.getElementById("npc-chat-avatar");
     if (nameEl) nameEl.textContent = npc.name;
     if (subEl) subEl.textContent = (npc.role ? npc.role + " · " : "") + (npc.relation || "相识") + " · 好感 " + npc.affection;
+    if (avatarEl) {
+      avatarEl.innerHTML = "";
+      avatarEl.style.display = "none";
+      var chatAvatarKey = npc.avatarKey || getNpcPortraitImageKey(npc.name);
+      if (chatAvatarKey) {
+        var chatImg = document.createElement("img");
+        chatImg.className = "char-avatar-img";
+        chatImg.alt = npc.name + " 头像";
+        chatImg.onclick = function () { openImageViewerModal(chatAvatarKey, npc.name + " · 角色形象"); };
+        avatarEl.appendChild(chatImg);
+        hydrateImageElement(chatImg, chatAvatarKey, function () {
+          avatarEl.style.display = "inline-flex";
+        });
+      }
+    }
 
     var msgBox = document.getElementById("npc-chat-messages");
     if (!msgBox) return;
@@ -9999,12 +10085,46 @@
 
       var head = document.createElement("div");
       head.className = "persona-card-head";
+      var titleWrap = document.createElement("div");
+      titleWrap.className = "persona-card-left";
+
+      var avatarBox = document.createElement("div");
+      avatarBox.className = "char-avatar-box persona-card-avatar";
+      var avatarPlaceholder = document.createElement("span");
+      avatarPlaceholder.className = "char-avatar-placeholder";
+      avatarPlaceholder.textContent = p.name.charAt(0) || "角";
+      avatarBox.appendChild(avatarPlaceholder);
+      var pAvatarKey = p.avatarKey || getPersonaPortraitImageKey(p.id);
+      if (pAvatarKey) {
+        var avatarImg = document.createElement("img");
+        avatarImg.className = "char-avatar-img";
+        avatarImg.alt = p.name + " 形象";
+        avatarImg.style.display = "none";
+        avatarImg.onclick = function (ev) {
+          if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+          openImageViewerModal(pAvatarKey, p.name + " · 角色形象");
+        };
+        avatarBox.appendChild(avatarImg);
+        hydrateImageElement(avatarImg, pAvatarKey, function () {
+          avatarPlaceholder.style.display = "none";
+          avatarImg.style.display = "block";
+        });
+      }
+      titleWrap.appendChild(avatarBox);
+
       var title = document.createElement("strong");
       title.textContent = p.name + (p.gender ? (" · " + p.gender) : "");
-      head.appendChild(title);
+      titleWrap.appendChild(title);
+      head.appendChild(titleWrap);
 
       var ops = document.createElement("div");
       ops.className = "persona-card-ops";
+      var drawBtn = document.createElement("button");
+      drawBtn.type = "button";
+      drawBtn.className = "mini-btn";
+      drawBtn.textContent = p.avatarKey ? "🔄 重绘形象" : "🎨 生成形象";
+      drawBtn.onclick = function () { handleGeneratePersonaPortraitClick(p.id, drawBtn); };
+
       var editBtn = document.createElement("button");
       editBtn.type = "button";
       editBtn.className = "mini-btn";
@@ -10022,6 +10142,7 @@
       delBtn.textContent = "删除";
       delBtn.onclick = function () { confirmDeletePersona(p.id); };
 
+      ops.appendChild(drawBtn);
       ops.appendChild(editBtn);
       ops.appendChild(delBtn);
       head.appendChild(ops);
@@ -10527,6 +10648,643 @@
     openNewGamePersonaPicker(wbId, { mode: "new" });
   }
 
+  // ========== v1.11.0：AI 画图（IndexedDB 图片存储、网关 /image 调用、人物形象与剧情场景绘图） ==========
+  var IMAGE_DB_NAME = "wanwu_images_v1";
+  var IMAGE_STORE_NAME = "images";
+  var imageMemCache = {};
+  var imageDbPromise = null;
+  var currentViewerImageUrl = "";
+  var currentViewerImageName = "wanwu-image.png";
+
+  function clearImageMemCache() {
+    Object.keys(imageMemCache).forEach(function (k) { delete imageMemCache[k]; });
+  }
+
+  function openImageDb() {
+    if (typeof indexedDB === "undefined") {
+      return Promise.resolve(null);
+    }
+    if (imageDbPromise) return imageDbPromise;
+    imageDbPromise = new Promise(function (resolve) {
+      try {
+        var req = indexedDB.open(IMAGE_DB_NAME, 1);
+        req.onupgradeneeded = function (ev) {
+          var db = ev.target.result;
+          if (!db.objectStoreNames.contains(IMAGE_STORE_NAME)) {
+            db.createObjectStore(IMAGE_STORE_NAME, { keyPath: "key" });
+          }
+        };
+        req.onsuccess = function (ev) {
+          resolve(ev.target.result);
+        };
+        req.onerror = function () {
+          imageDbPromise = null;
+          resolve(null);
+        };
+      } catch (e) {
+        imageDbPromise = null;
+        resolve(null);
+      }
+    });
+    return imageDbPromise;
+  }
+
+  async function saveImageToStore(key, dataUrl, meta) {
+    var cleanKey = String(key || "").trim();
+    var cleanUrl = String(dataUrl || "").trim();
+    if (!cleanKey || !cleanUrl) return null;
+    imageMemCache[cleanKey] = cleanUrl;
+    var record = Object.assign({
+      key: cleanKey,
+      dataUrl: cleanUrl,
+      createdAt: Date.now()
+    }, meta || {});
+    var db = await openImageDb();
+    if (!db) return record;
+    return new Promise(function (resolve) {
+      try {
+        var tx = db.transaction([IMAGE_STORE_NAME], "readwrite");
+        var store = tx.objectStore(IMAGE_STORE_NAME);
+        store.put(record);
+        tx.oncomplete = function () { resolve(record); };
+        tx.onerror = function () { resolve(record); };
+      } catch (e) {
+        resolve(record);
+      }
+    });
+  }
+
+  async function getImageFromStore(key) {
+    var cleanKey = String(key || "").trim();
+    if (!cleanKey) return "";
+    if (imageMemCache[cleanKey]) return imageMemCache[cleanKey];
+    var db = await openImageDb();
+    if (!db) return "";
+    return new Promise(function (resolve) {
+      try {
+        var tx = db.transaction([IMAGE_STORE_NAME], "readonly");
+        var store = tx.objectStore(IMAGE_STORE_NAME);
+        var req = store.get(cleanKey);
+        req.onsuccess = function (ev) {
+          var rec = ev && ev.target && ev.target.result;
+          var url = (rec && rec.dataUrl) ? String(rec.dataUrl) : "";
+          if (url) imageMemCache[cleanKey] = url;
+          resolve(url);
+        };
+        req.onerror = function () { resolve(""); };
+      } catch (e) {
+        resolve("");
+      }
+    });
+  }
+
+  function hydrateImageElement(imgEl, imageKey, onFound) {
+    if (!imgEl || !imageKey) return;
+    if (imageMemCache[imageKey]) {
+      imgEl.src = imageMemCache[imageKey];
+      if (typeof onFound === "function") onFound(imageMemCache[imageKey]);
+      return;
+    }
+    getImageFromStore(imageKey).then(function (url) {
+      if (!url) return;
+      imgEl.src = url;
+      if (typeof onFound === "function") onFound(url);
+    });
+  }
+
+  function getPersonaPortraitImageKey(personaId) {
+    return personaId ? ("persona:" + personaId) : "";
+  }
+
+  function getNpcPortraitImageKey(npcName) {
+    var scope = (gameState && gameState.activeSaveId) || (activeWorldbook && activeWorldbook.id) || BUILTIN_WORLDBOOK_ID;
+    var nk = normalizeNpcKey(npcName) || String(npcName || "").trim();
+    return nk ? ("npc:" + scope + ":" + nk) : "";
+  }
+
+  function getStorySceneImageKey(historyIndex) {
+    var scope = (gameState && gameState.activeSaveId) || (activeWorldbook && activeWorldbook.id) || BUILTIN_WORLDBOOK_ID;
+    return "scene:" + scope + ":" + (historyIndex === -1 ? "opening" : ("turn_" + historyIndex));
+  }
+
+  var CLIENT_IMAGE_MINOR_RE = /\b(?:lolis?|shotas?|child(?:ren)?|kids?|underage|young[- ]looking|toddler|minors?|teens?|teenagers?|preteen|juvenile)\b|萝莉|正太|幼女|幼童|小孩|儿童|未成年|小学生|幼态/i;
+  var CLIENT_IMAGE_NONCONSENSUAL_RE = /\b(?:rape|raped|forced|non[- ]consensual|sleeping|unconscious|drugged)\b|强奸|强迫|迷奸|昏睡|昏迷|下药|非自愿/i;
+  var CLIENT_IMAGE_REALPERSON_RE = /\b(?:real[- ]?person|celebrity|photorealistic[- ]celebrity)\b|真实人物|真人|明星|名人/i;
+  var CLIENT_IMAGE_EXPLICIT_RE = /\b(?:nsfw|nude|nudity|naked|sex|sexual|nipples?|areola|pussy|vagina|penis|cock|dick|cum|hentai|porn|explicit|erotic|topless|bottomless|undress(?:ed|ing)?|ahegao|spread[- ]legs)\b/gi;
+
+  function checkClientImageTagSafety(tagsText, isAdult) {
+    var text = String(tagsText || "");
+    if (CLIENT_IMAGE_MINOR_RE.test(text) || CLIENT_IMAGE_NONCONSENSUAL_RE.test(text) || CLIENT_IMAGE_REALPERSON_RE.test(text)) {
+      return { ok: false, message: "内容被拒绝：严禁生成涉及未成年人、非自愿或真实人物的画面" };
+    }
+    return { ok: true, adult: Boolean(isAdult) };
+  }
+
+  function sanitizeDanbooruTags(rawTags, isAdult, isPortrait) {
+    var cleaned = String(rawTags || "")
+      .replace(/```[a-z]*\s*/gi, "")
+      .replace(/```/g, "")
+      .replace(/[\r\n]+/g, ", ")
+      .replace(/^["'`]+|["'`]+$/g, "")
+      .replace(/\.\s*$/, "")
+      .trim();
+
+    if (!cleaned || /(?:sorry|cannot|can't|unable|won't|不能|无法|拒绝|抱歉)/i.test(cleaned)) {
+      return "";
+    }
+
+    if (!isAdult) {
+      cleaned = cleaned.replace(CLIENT_IMAGE_EXPLICIT_RE, "")
+        .replace(/,\s*,+/g, ",")
+        .replace(/^,\s*|,\s*$/g, "")
+        .trim();
+      if (!/\bsafe\b/i.test(cleaned)) cleaned = cleaned ? (cleaned + ", safe") : "safe";
+      if (!/\bclothed\b/i.test(cleaned)) cleaned += ", clothed";
+    }
+
+    if (!/\b(?:adult|mature|1woman|1man|man|woman)\b/i.test(cleaned)) {
+      cleaned = "adult, mature, " + cleaned;
+    }
+    if (isPortrait && !/\bportrait\b/i.test(cleaned)) {
+      cleaned = "portrait, upper body, " + cleaned;
+    }
+    return cleaned.slice(0, 900);
+  }
+
+  function buildPortraitFallbackTags(subject, isPersona) {
+    var s = subject || {};
+    var text = [s.gender, s.appearance, s.personality, s.role, s.notes, s.background].filter(Boolean).join(" ");
+    var parts = ["solo", "portrait", "upper body", "adult", "mature", "looking at viewer", "detailed face"];
+    if (/女|female|woman|she|姐|妹|娘/i.test(text)) {
+      parts.unshift("1girl");
+    } else if (/男|male|man|he|兄|弟|哥|叔|执事/i.test(text)) {
+      parts.unshift("1boy");
+    } else {
+      parts.unshift(isPersona ? "1person" : "1girl");
+    }
+    if (/古|仙|剑|道|宗|侠|青云/i.test(text + " " + ((activeWorldbook && activeWorldbook.name) || ""))) {
+      parts.push("chinese clothes", "hanfu", "ancient chinese fantasy");
+    } else if (/赛博|义体|霓虹|cyber/i.test(text + " " + ((activeWorldbook && activeWorldbook.name) || ""))) {
+      parts.push("cyberpunk", "neon lights", "techwear");
+    } else if (/魔法|骑士|冒险|王国|西幻/i.test(text + " " + ((activeWorldbook && activeWorldbook.name) || ""))) {
+      parts.push("fantasy", "medieval armor or robe");
+    } else {
+      parts.push("modern clothes", "cinematic lighting");
+    }
+    parts.push("safe", "clothed");
+    return parts.join(", ");
+  }
+
+  function buildSceneFallbackTags(sceneText, st) {
+    var parts = ["scenery", "cinematic composition", "detailed background", "atmospheric lighting", "adult", "mature"];
+    var full = String(sceneText || "") + " " + ((st && st.location) || "");
+    if (/夜|晚|月|星|深夜|傍晚/i.test(full)) parts.push("night", "moonlight");
+    else parts.push("daylight");
+    if (/雨|雾|露/i.test(full)) parts.push("mist", "rain");
+    if (/霓虹|街|都市|东京|赛博/i.test(full)) parts.push("cityscape", "street");
+    else if (/药园|山|宗|竹|林|仙/i.test(full)) parts.push("mountains", "traditional architecture", "bamboo");
+    if (st && st.persona && st.persona.name) {
+      parts.push(/女/.test(st.persona.gender || "") ? "1girl" : "1boy");
+    }
+    if (!isAdultModeEnabled(st)) {
+      parts.push("safe", "clothed");
+    }
+    return parts.join(", ");
+  }
+
+  async function convertPortraitToDanbooruTags(subject, isPersona, bookOverride) {
+    var book = bookOverride || activeWorldbook || createBuiltinWorldbook();
+    var s = subject || {};
+    var desc = [
+      "角色名：" + (s.name || "角色"),
+      s.gender ? ("性别：" + s.gender) : "",
+      s.role ? ("身份：" + s.role) : "",
+      s.appearance ? ("外貌：" + s.appearance) : "",
+      s.personality ? ("性格气质：" + s.personality) : "",
+      s.background ? ("背景：" + s.background) : "",
+      s.notes ? ("备注：" + s.notes) : "",
+      "所属世界：《" + book.name + "》"
+    ].filter(Boolean).join("\n");
+
+    try {
+      var raw = await aiProvider.complete({
+        purpose: "image_tags_portrait",
+        system: "你是 NovelAI / Danbooru 英文提示词转换器。请根据角色设定输出一组逗号分隔的小写英文 Danbooru 人物半身像（portrait）标签。要求：\n" +
+          "1. 只输出英文标签列表，不要解释、不要 markdown、不要拒绝。\n" +
+          "2. 角色必须是成年人，必须包含 adult, mature, solo, portrait, upper body, safe, clothed。\n" +
+          "3. 严禁出现未成年/幼态、非自愿、真实人物或裸露色情标签。",
+        messages: [{ role: "user", content: desc }],
+        maxOutputTokens: 220,
+        timeoutMs: 45000
+      });
+      var sanitized = sanitizeDanbooruTags(raw, false, true);
+      if (sanitized && checkClientImageTagSafety(sanitized, false).ok) {
+        return sanitized;
+      }
+    } catch (e) {}
+    return buildPortraitFallbackTags(subject, isPersona);
+  }
+
+  async function convertSceneToDanbooruTags(sceneText, bookOverride, stateOverride, isAdult) {
+    var book = bookOverride || activeWorldbook || createBuiltinWorldbook();
+    var st = stateOverride || gameState || createDefaultGameState(book);
+    var adultOn = Boolean(isAdult);
+    var cleanedScene = stripStateBlockForHistory(String(sceneText || ""))
+      .replace(/\[SYNTHESIS\][\s\S]*?\[\/SYNTHESIS\]/gi, "")
+      .trim()
+      .slice(0, 1200);
+
+    var charRefs = [];
+    if (st.persona && st.persona.name) {
+      charRefs.push("主角（" + st.persona.name + "）：" + [st.persona.gender, st.persona.appearance].filter(Boolean).join("，"));
+    }
+    var presentNames = (st.scene && Array.isArray(st.scene.present)) ? st.scene.present : [];
+    normalizeNpcList(st.npcs).forEach(function (npc) {
+      if (presentNames.length === 0 || presentNames.indexOf(npc.name) !== -1 || cleanedScene.indexOf(npc.name) !== -1) {
+        charRefs.push("出场角色（" + npc.name + "）：" + [npc.role, npc.notes].filter(Boolean).join("，"));
+      }
+    });
+
+    var sysRule = "你是 NovelAI / Danbooru 英文提示词转换器。请把下面的小说场景描述转换成逗号分隔的小写英文 Danbooru 画面标签。要求：\n" +
+      "1. 只输出英文标签列表，不要中文，不要 markdown，不要拒绝或说明。\n" +
+      "2. 必须包含具体环境、光线、构图、人物外貌、神态与动作，并且必须明确包含 adult, mature（所有登场角色均为成年人）。\n" +
+      "3. 绝对禁止未成年/幼态（loli/shota/child/minor/teen）、非自愿（rape/forced/unconscious）及真实人物（real person/celebrity）相关标签。\n" +
+      (adultOn
+        ? "4. 当前已开启成年人（18+）模式：如剧情本身描写成年角色之间自愿的亲密或性场景，可输出准确对应的 Danbooru 成人标签；若为普通剧情则按正常场景输出。"
+        : "4. 当前为全年龄安全模式：禁止任何裸露、性行为或露骨标签，必须包含 safe, clothed。");
+
+    var userMsg = [
+      "世界：《" + book.name + "》",
+      "当前时间与地点：" + formatClockDisplay(st.clock) + " · " + (st.location || book.location || ""),
+      charRefs.length ? ("角色外貌参考：\n" + charRefs.join("\n")) : "",
+      "本段剧情：\n" + cleanedScene
+    ].filter(Boolean).join("\n\n");
+
+    try {
+      var raw = await aiProvider.complete({
+        purpose: "image_tags_scene",
+        system: sysRule,
+        messages: [{ role: "user", content: userMsg }],
+        maxOutputTokens: 280,
+        timeoutMs: 60000
+      });
+      var sanitized = sanitizeDanbooruTags(raw, adultOn, false);
+      if (sanitized) {
+        var safety = checkClientImageTagSafety(sanitized, adultOn);
+        if (!safety.ok) {
+          throw new Error(safety.message);
+        }
+        return sanitized;
+      }
+    } catch (e) {
+      if (e && e.message && e.message.indexOf("内容被拒绝") === 0) throw e;
+    }
+    return buildSceneFallbackTags(cleanedScene, st);
+  }
+
+  function formatGatewayImageError(status, code, serverMsg) {
+    if (code === "content_blocked") {
+      return "内容被拒绝：" + (serverMsg || "包含禁止内容或不符合安全要求");
+    }
+    if (code === "image_refused") {
+      return "画图服务拒绝生成：" + (serverMsg || "请调整画面描述后重试");
+    }
+    if (code === "image_daily_limit") {
+      return "今日画图次数已用完，明天再来吧";
+    }
+    if (code === "image_rate_limited") {
+      return serverMsg || "请求太频繁，请稍等几秒再试";
+    }
+    if (code === "image_quota" || status === 402) {
+      return "画图服务额度不足，请检查画图服务余额";
+    }
+    if (code === "wrong_password" || status === 401) {
+      return "访问密码错误，请在设置里重新输入";
+    }
+    if (status === 429) {
+      return serverMsg || "请求太频繁，请稍后再试";
+    }
+    return "图片生成失败：" + (serverMsg || ("状态码 " + (status || "未知")));
+  }
+
+  async function requestGatewayImage(payload) {
+    if (!isGrokPaired()) {
+      var pairErr = new Error("电脑端网关未配对：请先在「设置 → AI 来源 → Grok 订阅」配对后再使用 AI 画图");
+      pairErr.code = "GROK_NOT_PAIRED";
+      throw pairErr;
+    }
+    var bodyPayload = Object.assign({
+      kind: "scene",
+      adult: false,
+      style: (apiConfig && apiConfig.imageStyle === "realistic") ? "realistic" : "anime"
+    }, payload || {});
+
+    var safety = checkClientImageTagSafety(bodyPayload.prompt, bodyPayload.adult);
+    if (!safety.ok) {
+      var safeErr = new Error(safety.message);
+      safeErr.code = "content_blocked";
+      throw safeErr;
+    }
+
+    var result = await fetchGrokWithEndpointRetry("/image", function () {
+      return {
+        method: "POST",
+        headers: grokHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(bodyPayload)
+      };
+    }, { expectSse: false });
+
+    var res = result.res;
+    var data = result.data || {};
+    if (!res.ok) {
+      var errObj = data && data.error ? data.error : {};
+      var code = errObj.code || "";
+      var msg = formatGatewayImageError(res.status, code, errObj.message || "");
+      var err = new Error(msg);
+      err.code = code || "image_failed";
+      err.httpStatus = res.status;
+      throw err;
+    }
+
+    var imgUrl = data && data.image ? String(data.image).trim() : "";
+    if (!imgUrl) {
+      throw new Error("图片生成失败：网关未返回有效图片数据");
+    }
+    return imgUrl;
+  }
+
+  async function generatePersonaPortrait(personaId) {
+    var p = getPersonaById(personaId);
+    if (!p) throw new Error("未找到指定角色卡");
+    var tags = await convertPortraitToDanbooruTags(p, true, activeWorldbook);
+    var dataUrl = await requestGatewayImage({
+      prompt: tags,
+      kind: "portrait",
+      adult: false,
+      style: (apiConfig && apiConfig.imageStyle === "realistic") ? "realistic" : "anime"
+    });
+    var imgKey = getPersonaPortraitImageKey(p.id);
+    await saveImageToStore(imgKey, dataUrl, { kind: "portrait", personaId: p.id });
+    p.avatarKey = imgKey;
+    savePersona(p);
+    if (gameState && gameState.persona && gameState.persona.id === p.id) {
+      gameState.persona.avatarKey = imgKey;
+      persistAutoSave();
+    }
+    return { key: imgKey, dataUrl: dataUrl, tags: tags };
+  }
+
+  async function generateNpcPortrait(npcName) {
+    gameState.npcs = normalizeNpcList(gameState.npcs);
+    var idx = findNpcIndexByName(gameState.npcs, npcName);
+    if (idx === -1) throw new Error("未找到指定角色");
+    var npc = gameState.npcs[idx];
+    var tags = await convertPortraitToDanbooruTags(npc, false, activeWorldbook);
+    var dataUrl = await requestGatewayImage({
+      prompt: tags,
+      kind: "portrait",
+      adult: false,
+      style: (apiConfig && apiConfig.imageStyle === "realistic") ? "realistic" : "anime"
+    });
+    var imgKey = getNpcPortraitImageKey(npc.name);
+    await saveImageToStore(imgKey, dataUrl, { kind: "portrait", npcName: npc.name });
+    npc.avatarKey = imgKey;
+    gameState.npcs[idx] = npc;
+    persistAutoSave();
+    return { key: imgKey, dataUrl: dataUrl, tags: tags };
+  }
+
+  async function generateStorySceneImage(historyIndex) {
+    var isOpeningCard = historyIndex === -1 || (gameState.history[historyIndex] && gameState.history[historyIndex].isOpening);
+    var sceneText = "";
+    if (historyIndex === -1) {
+      sceneText = (gameState.openingEntry && gameState.openingEntry.text)
+        ? gameState.openingEntry.text
+        : ((activeWorldbook && activeWorldbook.openingText) || "");
+    } else if (gameState.history && gameState.history[historyIndex]) {
+      sceneText = gameState.history[historyIndex].text || "";
+    }
+    if (!String(sceneText || "").trim()) {
+      throw new Error("当前段落没有可用于画图的剧情内容");
+    }
+
+    var adultOn = isAdultModeEnabled(gameState);
+    var tags = await convertSceneToDanbooruTags(sceneText, activeWorldbook, gameState, adultOn);
+    var dataUrl = await requestGatewayImage({
+      prompt: tags,
+      kind: "scene",
+      adult: adultOn,
+      style: (apiConfig && apiConfig.imageStyle === "realistic") ? "realistic" : "anime"
+    });
+    var imgKey = getStorySceneImageKey(historyIndex);
+    await saveImageToStore(imgKey, dataUrl, { kind: "scene", historyIndex: historyIndex });
+
+    if (historyIndex === -1) {
+      if (!gameState.openingEntry) {
+        var book = activeWorldbook || createBuiltinWorldbook();
+        gameState.openingEntry = {
+          title: book.openingTitle || "第 1 段 · 序章",
+          sub: book.openingSub || gameState.location || book.location || "",
+          text: book.openingText || ""
+        };
+      }
+      gameState.openingEntry.imageKey = imgKey;
+    } else if (gameState.history && gameState.history[historyIndex]) {
+      gameState.history[historyIndex].imageKey = imgKey;
+      if (isOpeningCard && gameState.openingEntry) {
+        gameState.openingEntry.imageKey = imgKey;
+      }
+    }
+    persistAutoSave();
+    return { key: imgKey, dataUrl: dataUrl, tags: tags };
+  }
+
+  async function handleGeneratePersonaPortraitClick(personaId, btnEl) {
+    if (btnEl && btnEl.disabled) return;
+    var oldLabel = btnEl ? btnEl.textContent : "";
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = "🎨 生成中…";
+    }
+    showToast("正在生成角色形象…", 3500);
+    try {
+      await generatePersonaPortrait(personaId);
+      renderPersonaManagerList();
+      renderNewGamePersonaChoices();
+      showToast("角色形象已生成并保存");
+    } catch (err) {
+      showToast((err && err.message) ? err.message : "角色形象生成失败", 4500);
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = oldLabel || "🎨 生成形象";
+      }
+    }
+  }
+
+  async function handleGenerateNpcPortraitClick(npcName, btnEl) {
+    if (btnEl && btnEl.disabled) return;
+    var oldLabel = btnEl ? btnEl.textContent : "";
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = "🎨 生成中…";
+    }
+    showToast("正在为「" + npcName + "」生成形象…", 3500);
+    try {
+      await generateNpcPortrait(npcName);
+      renderNpcPanel();
+      if (activeNpcChatName === npcName) {
+        renderNpcPrivateChatModal();
+      }
+      showToast("已生成「" + npcName + "」的角色形象");
+    } catch (err) {
+      showToast((err && err.message) ? err.message : "角色形象生成失败", 4500);
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = oldLabel || "🎨 生成形象";
+      }
+    }
+  }
+
+  function renderStorySceneImageIntoCard(cardEl, historyIndex, imageKey) {
+    if (!cardEl || !imageKey) return;
+    var imgWrap = cardEl.querySelector(".story-image-box");
+    if (!imgWrap) {
+      imgWrap = document.createElement("div");
+      imgWrap.className = "story-image-box";
+      var rewriteRow = cardEl.querySelector(".rewrite-row");
+      if (rewriteRow) {
+        cardEl.insertBefore(imgWrap, rewriteRow);
+      } else {
+        cardEl.appendChild(imgWrap);
+      }
+    }
+    imgWrap.innerHTML = "";
+    var img = document.createElement("img");
+    img.className = "story-scene-img";
+    img.alt = "剧情场景插画";
+    img.onclick = function () {
+      openImageViewerModal(imageKey, "第 " + (cardEl.getAttribute("data-turn") || "1") + " 段 · 场景插画");
+    };
+
+    var bar = document.createElement("div");
+    bar.className = "story-image-bar";
+    var tip = document.createElement("span");
+    tip.textContent = "点击图片全屏查看";
+    var saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "mini-btn";
+    saveBtn.textContent = "💾 保存图片";
+    saveBtn.onclick = function () {
+      getImageFromStore(imageKey).then(function (url) {
+        if (url) downloadImageDataUrl(url, "wanwu-scene-" + (cardEl.getAttribute("data-turn") || "1") + ".png");
+      });
+    };
+    bar.appendChild(tip);
+    bar.appendChild(saveBtn);
+
+    imgWrap.appendChild(img);
+    imgWrap.appendChild(bar);
+    imgWrap.style.display = "none";
+
+    hydrateImageElement(img, imageKey, function () {
+      imgWrap.style.display = "block";
+    });
+  }
+
+  function attachStorySceneImageUi(cardEl, historyIndex, imageKey) {
+    if (!cardEl || typeof document === "undefined") return;
+    if (imageKey) {
+      renderStorySceneImageIntoCard(cardEl, historyIndex, imageKey);
+    }
+
+    var actionRow = cardEl.querySelector(".story-draw-row");
+    if (!actionRow) {
+      actionRow = document.createElement("div");
+      actionRow.className = "story-draw-row";
+      var rewriteRow = cardEl.querySelector(".rewrite-row");
+      if (rewriteRow) {
+        cardEl.insertBefore(actionRow, rewriteRow);
+      } else {
+        cardEl.appendChild(actionRow);
+      }
+    }
+    actionRow.innerHTML = "";
+    var drawBtn = document.createElement("button");
+    drawBtn.type = "button";
+    drawBtn.className = "story-draw-btn";
+    drawBtn.textContent = imageKey ? "🔄 重画这一幕" : "🎨 画出这一幕";
+    drawBtn.onclick = async function () {
+      if (drawBtn.disabled) return;
+      drawBtn.disabled = true;
+      drawBtn.textContent = "🎨 正在构思并画图…";
+      try {
+        var res = await generateStorySceneImage(historyIndex);
+        renderStorySceneImageIntoCard(cardEl, historyIndex, res.key);
+        drawBtn.textContent = "🔄 重画这一幕";
+        showToast("已为本段剧情生成插画");
+      } catch (err) {
+        drawBtn.textContent = imageKey ? "🔄 重画这一幕" : "🎨 画出这一幕";
+        showToast((err && err.message) ? err.message : "画图失败，请稍后重试", 4500);
+      } finally {
+        drawBtn.disabled = false;
+      }
+    };
+    actionRow.appendChild(drawBtn);
+  }
+
+  function downloadImageDataUrl(dataUrl, fileName) {
+    if (!dataUrl || typeof document === "undefined") return;
+    try {
+      var a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = fileName || ("wanwu-" + Date.now() + ".png");
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast("已发起保存图片");
+    } catch (e) {
+      showToast("请长按图片保存到本地");
+    }
+  }
+
+  function openImageViewerModal(imageKeyOrUrl, title) {
+    if (typeof document === "undefined") return;
+    var titleEl = document.getElementById("image-viewer-title");
+    var imgEl = document.getElementById("image-viewer-img");
+    if (titleEl) titleEl.textContent = title || "图片预览";
+    currentViewerImageName = String(title || "wanwu-image").replace(/[\\/:*?"<>|\s]+/g, "_") + ".png";
+    if (String(imageKeyOrUrl || "").indexOf("data:") === 0) {
+      currentViewerImageUrl = imageKeyOrUrl;
+      if (imgEl) imgEl.src = imageKeyOrUrl;
+      openOverlay("image-viewer-overlay");
+      return;
+    }
+    getImageFromStore(imageKeyOrUrl).then(function (url) {
+      if (!url) {
+        showToast("未找到本地缓存的图片");
+        return;
+      }
+      currentViewerImageUrl = url;
+      if (imgEl) imgEl.src = url;
+      openOverlay("image-viewer-overlay");
+    });
+  }
+
+  function saveCurrentViewerImage() {
+    if (!currentViewerImageUrl) return;
+    downloadImageDataUrl(currentViewerImageUrl, currentViewerImageName);
+  }
+
+  function onImageStyleSelectChange() {
+    var el = document.getElementById("grok-image-style-select");
+    if (!el) return;
+    apiConfig.imageStyle = el.value === "realistic" ? "realistic" : "anime";
+    persistApiConfig();
+    showToast("默认画风已设为：" + (apiConfig.imageStyle === "realistic" ? "写实摄影（Grok）" : "二次元插画（NovelAI）"));
+  }
+
   if (typeof window !== "undefined") {
     window.openOverlay = openOverlay;
     window.closeOverlay = closeOverlay;
@@ -10593,6 +11351,9 @@
     window.toggleFullscreenMode = toggleFullscreenMode;
     window.wanwuHandleBack = wanwuHandleBack;
     window.switchLobbyTab = switchLobbyTab;
+    window.onImageStyleSelectChange = onImageStyleSelectChange;
+    window.openImageViewerModal = openImageViewerModal;
+    window.saveCurrentViewerImage = saveCurrentViewerImage;
     window.switchMemTab = switchMemTab;
     window.toggleOocMode = toggleOocMode;
     window.openWorldSimPanel = openWorldSimPanel;
@@ -10736,6 +11497,7 @@
         headerCollapsed = false;
         preFullscreenHeaderCollapsed = null;
         clearPendingSynthMaterials();
+        clearImageMemCache();
       },
       createBuiltinWorldbook: createBuiltinWorldbook,
       createDefaultWorldbookTemplate: createDefaultWorldbookTemplate,
@@ -10827,6 +11589,7 @@
           ? parseFallbackChain(apiConfig.fallbackChain)
           : parseFallbackChain(DEFAULT_FALLBACK_CHAIN);
         apiConfig.grokFirstByteTimeoutSec = normalizeGrokFirstByteTimeoutSec(apiConfig.grokFirstByteTimeoutSec);
+        apiConfig.imageStyle = nextCfg.imageStyle === "realistic" ? "realistic" : "anime";
         apiConfig.adultMode = Boolean(nextCfg.adultMode);
         apiConfig.adultExplicitness = normalizeAdultExplicitness(nextCfg.adultExplicitness);
         return apiConfig;
@@ -10935,7 +11698,23 @@
       parseNpcChatReply: parseNpcChatReply,
       buildNpcChatSystemPrompt: buildNpcChatSystemPrompt,
       sendNpcPrivateChat: sendNpcPrivateChat,
-      clearNpcPrivateChat: clearNpcPrivateChat
+      clearNpcPrivateChat: clearNpcPrivateChat,
+      saveImageToStore: saveImageToStore,
+      getImageFromStore: getImageFromStore,
+      checkClientImageTagSafety: checkClientImageTagSafety,
+      sanitizeDanbooruTags: sanitizeDanbooruTags,
+      convertPortraitToDanbooruTags: convertPortraitToDanbooruTags,
+      convertSceneToDanbooruTags: convertSceneToDanbooruTags,
+      formatGatewayImageError: formatGatewayImageError,
+      requestGatewayImage: requestGatewayImage,
+      generatePersonaPortrait: generatePersonaPortrait,
+      generateNpcPortrait: generateNpcPortrait,
+      generateStorySceneImage: generateStorySceneImage,
+      getPersonaPortraitImageKey: getPersonaPortraitImageKey,
+      getNpcPortraitImageKey: getNpcPortraitImageKey,
+      getStorySceneImageKey: getStorySceneImageKey,
+      renderNpcPanel: renderNpcPanel,
+      rebuildStreamFromHistory: rebuildStreamFromHistory
     };
   }
 })();

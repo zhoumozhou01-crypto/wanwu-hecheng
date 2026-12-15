@@ -1710,6 +1710,148 @@ html[data-theme="light"] .wb-cover-scrim {
   margin-top: 4px;
 }
 
+/* ==================== v1.11.0：角色头像、剧情插画与全屏图片查看器 ==================== */
+.persona-card-left,
+.npc-card-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.char-avatar-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex: 0 0 auto;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.npc-chat-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.char-avatar-placeholder {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.char-avatar-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center top;
+  cursor: pointer;
+}
+
+.story-draw-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.story-draw-btn {
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(224, 177, 90, 0.42);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.story-draw-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.story-image-box {
+  margin-top: 12px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  background: var(--bg-float);
+}
+
+.story-scene-img {
+  width: 100%;
+  max-height: 360px;
+  display: block;
+  object-fit: cover;
+  cursor: pointer;
+}
+
+.story-image-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  color: var(--text-sub);
+  border-top: 1px solid var(--border-color);
+}
+
+.image-viewer-overlay {
+  padding: 12px;
+  align-items: center;
+  justify-content: center;
+}
+
+.image-viewer-box {
+  width: 100%;
+  max-width: 720px;
+  max-height: 94dvh;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-float);
+}
+
+.image-viewer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.image-viewer-stage {
+  flex: 1;
+  min-height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: #080A0D;
+  overflow: auto;
+}
+
+.image-viewer-img {
+  max-width: 100%;
+  max-height: 76dvh;
+  object-fit: contain;
+  border-radius: 8px;
+  display: block;
+}
+
 /* 世界书卡片底部操作表 */
 .wb-action-sheet {
   max-height: 60vh;

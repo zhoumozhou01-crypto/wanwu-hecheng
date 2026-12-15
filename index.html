@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0E1116">
   <title>万物合成 · 世界书库</title>
-  <link rel="stylesheet" href="style.css?v=1.10.0">
+  <link rel="stylesheet" href="style.css?v=1.11.0">
 </head>
 
 <body>
@@ -90,7 +90,7 @@
       </div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.10.0</span>
+        <span id="lobby-version-label">当前版本 v1.11.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </div>
@@ -214,7 +214,7 @@
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.10.0</span>
+        <span id="drawer-version-label">当前版本 v1.11.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </aside>
@@ -407,6 +407,14 @@
             <option value="grok-4.6">Grok 4.6</option>
             <option value="grok-4.5">Grok 4.5</option>
           </select>
+
+          <div style="margin-top:8px;">
+            <div class="section-label" style="margin:6px 0 4px;">🎨 AI 画图默认画风</div>
+            <select id="grok-image-style-select" class="field-input" onchange="onImageStyleSelectChange()">
+              <option value="anime">二次元插画（NovelAI · 推荐）</option>
+              <option value="realistic">写实摄影（Grok · 仅限非露骨内容）</option>
+            </select>
+          </div>
 
           <div style="margin-top:8px;">
             <div class="section-label" style="margin:6px 0 4px;">⏱️ Grok 首字节超时（秒，最小 90 秒）</div>
@@ -841,6 +849,7 @@
       <div class="modal-head npc-chat-head">
         <div style="display:flex;align-items:center;gap:10px;min-width:0;">
           <button class="close-btn" type="button" onclick="closeOverlay('npc-chat-overlay')">← 返回</button>
+          <div id="npc-chat-avatar" class="char-avatar-box npc-chat-avatar" style="display:none;"></div>
           <div style="min-width:0;">
             <h2 id="npc-chat-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">角色私聊</h2>
             <div id="npc-chat-subtitle" class="wb-action-sub"></div>
@@ -857,7 +866,24 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.10.0"></script>
+  <!-- 全屏图片查看器 -->
+  <div id="image-viewer-overlay" class="overlay image-viewer-overlay"
+    onclick="if(event.target===this)closeOverlay('image-viewer-overlay')">
+    <div class="image-viewer-box" role="dialog" aria-modal="true" aria-labelledby="image-viewer-title">
+      <div class="image-viewer-head">
+        <strong id="image-viewer-title">图片预览</strong>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="image-viewer-save-btn" type="button" class="mini-btn primary-mini" onclick="saveCurrentViewerImage()">💾 保存图片</button>
+          <button type="button" class="close-btn" onclick="closeOverlay('image-viewer-overlay')">关闭</button>
+        </div>
+      </div>
+      <div class="image-viewer-stage">
+        <img id="image-viewer-img" class="image-viewer-img" alt="全屏查看图片">
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=1.11.0"></script>
 </body>
 
 </html>
