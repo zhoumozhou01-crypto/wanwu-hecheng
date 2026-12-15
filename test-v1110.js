@@ -177,12 +177,12 @@ async function runTests() {
 
   // 1. Version & HTML/version.json checks
   {
-    assert.strictEqual(app.APP_VERSION, "1.11.0");
+    assert.strictEqual(app.APP_VERSION, "1.11.1");
     var verJson = JSON.parse(fs.readFileSync(path.join(__dirname, "version.json"), "utf8"));
-    assert.strictEqual(verJson.version, "1.11.0");
+    assert.strictEqual(verJson.version, "1.11.1");
     var html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-    assert(html.indexOf("style.css?v=1.11.0") !== -1, "index.html 应包含 style.css?v=1.11.0");
-    assert(html.indexOf("app.js?v=1.11.0") !== -1, "index.html 应包含 app.js?v=1.11.0");
+    assert(html.indexOf("style.css?v=1.11.1") !== -1, "index.html 应包含 style.css?v=1.11.1");
+    assert(html.indexOf("app.js?v=1.11.1") !== -1, "index.html 应包含 app.js?v=1.11.1");
     assert(html.indexOf("id=\"image-viewer-overlay\"") !== -1, "index.html 应包含全屏看图浮层");
     assert(html.indexOf("id=\"grok-image-style-select\"") !== -1, "index.html 应包含默认画风选择框");
     assert(html.indexOf("id=\"npc-chat-avatar\"") !== -1, "index.html 应包含私聊头像容器");
@@ -229,6 +229,10 @@ async function runTests() {
     assert(fetchCalls.some(function (c) {
       return c.url.indexOf("/image") !== -1 && JSON.parse(c.opts.body).kind === "portrait" && JSON.parse(c.opts.body).adult === false;
     }), "角色卡画图应以 kind=portrait, adult=false 调用 /image");
+    var pwImgCall = fetchCalls.find(function (c) { return c.url.indexOf("/image") !== -1; });
+    var pwHdrs = (pwImgCall && pwImgCall.opts && pwImgCall.opts.headers) || {};
+    assert.strictEqual(pwHdrs["X-Wanwu-Password"], "secret-password-123", "v1.11.1：/image 请求必须带上已保存的访问密码");
+    assert.strictEqual(pwHdrs["X-Pinggy-No-Screen"], "1", "/image 请求必须带 X-Pinggy-No-Screen");
 
     var stored = await app.getImageFromStore(res.key);
     assert.strictEqual(stored, res.dataUrl, "图片应能从本地缓存/IndexedDB 读出");
@@ -328,7 +332,16 @@ async function runTests() {
     assert(app.SAFETY_BASELINE_PROMPT_LINE.indexOf("未成年人") !== -1);
   }
 
-  console.log("ALL V1.11.0 TESTS PASSED!");
+  // v1.11.1：网络 / 隧道错误应提示「连接中断，请稍后重试」，而不是密码错误
+  var savedFetch = global.fetch;
+  global.fetch = async function () { throw new TypeError("Failed to fetch"); };
+  var connMsg = "";
+  try { await app.requestGatewayImage({ prompt: "1girl, adult, mature, portrait", kind: "portrait", adult: false }); }
+  catch (e) { connMsg = e && e.message; }
+  global.fetch = savedFetch;
+  assert.strictEqual(connMsg, "连接中断，请稍后重试", "网络错误应提示连接中断");
+
+  console.log("ALL V1.11.1 TESTS PASSED!");
 }
 
 runTests().catch(function (err) {

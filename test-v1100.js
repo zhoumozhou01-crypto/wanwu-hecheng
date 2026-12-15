@@ -166,13 +166,13 @@ function makeJsonResp(obj, status) {
 async function runV1100Tests() {
   // 1. 版本号、HTML 结构与封面 3:4 样式检查
   (function testVersionStructureAndCoverCss() {
-    assert.strictEqual(app.APP_VERSION, "1.11.0");
+    assert.strictEqual(app.APP_VERSION, "1.11.1");
     var verJson = JSON.parse(fs.readFileSync(path.join(__dirname, "version.json"), "utf8"));
-    assert.strictEqual(verJson.version, "1.11.0");
+    assert.strictEqual(verJson.version, "1.11.1");
 
     var html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-    assert(html.indexOf("style.css?v=1.11.0") !== -1);
-    assert(html.indexOf("app.js?v=1.11.0") !== -1);
+    assert(html.indexOf("style.css?v=1.11.1") !== -1);
+    assert(html.indexOf("app.js?v=1.11.1") !== -1);
     assert(html.indexOf('id="lobby-tab-books"') !== -1);
     assert(html.indexOf('id="lobby-tab-saves"') !== -1);
     assert(html.indexOf('id="all-saves-list"') !== -1);
@@ -347,7 +347,7 @@ async function runV1100Tests() {
     assert.strictEqual(noStateRes.usedFallback, true);
   })();
 
-  console.log("ALL V1.11.0 TESTS PASSED!");
+  console.log("ALL V1.11.1 TESTS PASSED!");
 }
 
 runV1100Tests().catch(function (err) {

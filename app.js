@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.11.0";
+  var APP_VERSION = "1.11.1";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var HEADER_COLLAPSED_STORAGE_KEY = "synth_earth_header_collapsed";
   var FULLSCREEN_PREF_STORAGE_KEY = "synth_earth_fullscreen_pref";
@@ -10986,13 +10986,26 @@
       throw safeErr;
     }
 
-    var result = await fetchGrokWithEndpointRetry("/image", function () {
-      return {
-        method: "POST",
-        headers: grokHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify(bodyPayload)
-      };
-    }, { expectSse: false });
+    var pwd = getGrokPassword();
+    var result;
+    try {
+      result = await fetchGrokWithEndpointRetry("/image", function () {
+        return {
+          method: "POST",
+          headers: grokHeaders({
+            "Content-Type": "application/json",
+            "X-Wanwu-Password": pwd
+          }),
+          body: JSON.stringify(bodyPayload)
+        };
+      }, { expectSse: false });
+    } catch (netErr) {
+      // v1.11.1：网络 / 隧道错误不是密码错误，统一提示连接中断
+      if (netErr && netErr.name === "AbortError") throw netErr;
+      var connErr = new Error("连接中断，请稍后重试");
+      connErr.code = "IMAGE_CONNECTION_INTERRUPTED";
+      throw connErr;
+    }
 
     var res = result.res;
     var data = result.data || {};
