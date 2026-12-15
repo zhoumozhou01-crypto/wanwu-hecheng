@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#FAF8F5">
   <title>万物推演 · 世界书互动剧场</title>
-  <link rel="stylesheet" href="style.css?v=1.2.1">
+  <link rel="stylesheet" href="style.css?v=1.3.0">
 </head>
 
 <body>
@@ -63,7 +63,7 @@
       <div id="worldbook-list" class="wb-list"></div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.2.1</span>
+        <span id="lobby-version-label">当前版本 v1.3.0</span>
         <button class="secondary-btn" type="button" style="min-height:34px;padding:4px 10px;"
           onclick="checkForUpdates(true)">检查更新</button>
       </div>
@@ -157,7 +157,7 @@
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.2.1</span>
+        <span id="drawer-version-label">当前版本 v1.3.0</span>
         <button class="secondary-btn" type="button" style="min-height:34px;padding:4px 10px;"
           onclick="checkForUpdates(true)">检查更新</button>
       </div>
@@ -280,17 +280,18 @@
       </div>
       <div class="modal-body">
         <div id="api-status-badge" class="status-badge status-badge-warn">● 尚未配对 Grok 订阅 · 请在下方输入访问密码</div>
+        <div id="actual-model-label" class="model-active-pill model-actual-pill" style="margin:0 0 10px;">当前实际使用：Grok 订阅 · grok-4.7</div>
 
         <div class="section-label" style="margin-top:4px;">🌐 AI 来源</div>
         <div class="source-radio-row" role="radiogroup" aria-label="AI 来源">
-          <label class="source-radio-card active" id="source-card-grok" onclick="selectAiSource('grok')">
+          <label class="source-radio-card active" id="source-card-grok">
             <input type="radio" name="ai-source" id="source-radio-grok" value="grok" checked onchange="selectAiSource('grok')">
             <div>
               <div class="source-radio-title">Grok 订阅（推荐）</div>
               <div class="source-radio-desc">直连电脑端网关，免 API 计费</div>
             </div>
           </label>
-          <label class="source-radio-card" id="source-card-gemini" onclick="selectAiSource('gemini')">
+          <label class="source-radio-card" id="source-card-gemini">
             <input type="radio" name="ai-source" id="source-radio-gemini" value="gemini" onchange="selectAiSource('gemini')">
             <div>
               <div class="source-radio-title">Gemini 密钥</div>
@@ -376,7 +377,7 @@
           </div>
           <div class="btn-row" style="margin-bottom:10px;">
             <button type="button" class="primary-btn" onclick="saveGeminiConfig()">保存密钥与模型</button>
-            <button type="button" class="secondary-btn" onclick="testApiConnection()">测试连接</button>
+            <button type="button" class="secondary-btn" onclick="testApiConnection('gemini')">测试连接</button>
             <button type="button" class="danger-btn" onclick="clearGeminiKey()">清除密钥</button>
           </div>
           <p class="helper-text">
@@ -411,7 +412,6 @@
             oninput="onGeminiCustomModelInput()" autocomplete="off" spellcheck="false">
           <div class="model-pills-row">
             <div id="effective-model-label" class="model-active-pill">首选配置模型：gemini-3-flash-preview</div>
-            <div id="actual-model-label" class="model-active-pill model-actual-pill">当前实际使用：gemini-3-flash-preview</div>
           </div>
 
           <div id="model-benchmark-box" class="benchmark-box" style="display:none;">
@@ -443,7 +443,7 @@
         <div id="openai-config-panel" class="settings-card" style="display:none;">
           <div class="section-label" style="margin-top:0;">🔌 自定义 OpenAI 兼容接口</div>
           <input id="custom-base-url" class="field-input" placeholder="接口地址（例如 https://api.openai.com/v1）"
-            autocomplete="off" spellcheck="false">
+            oninput="onCustomApiInput()" autocomplete="off" spellcheck="false">
           <div class="key-input-wrap">
             <input id="custom-api-key" type="password" class="field-input" placeholder="API 密钥（仅保存在本地浏览器）"
               autocomplete="off" spellcheck="false">
@@ -451,10 +451,10 @@
               onclick="toggleKeyVisibility('custom-api-key', this)">显示</button>
           </div>
           <input id="custom-model-id" class="field-input" placeholder="模型 ID（例如 gpt-4o / deepseek-chat）"
-            autocomplete="off" spellcheck="false">
+            oninput="onCustomApiInput()" autocomplete="off" spellcheck="false">
           <div class="btn-row">
             <button type="button" class="primary-btn" onclick="saveCustomApi()">保存并启用此接口</button>
-            <button type="button" class="secondary-btn" onclick="testApiConnection()">测试连接</button>
+            <button type="button" class="secondary-btn" onclick="testApiConnection('openai')">测试连接</button>
           </div>
             <p class="helper-text">支持任何兼容 OpenAI <code>/chat/completions</code> 协议的接口（需接口支持浏览器跨域 CORS）。</p>
           </div>
@@ -484,10 +484,36 @@
           </div>
         </div>
 
-        <div class="section-label">单回合剧情篇幅偏好</div>
-        <div class="seg-row">
-          <button class="seg-btn active" type="button" id="len-short" onclick="setStoryLength('short')">精简明快</button>
-          <button class="seg-btn" type="button" id="len-long" onclick="setStoryLength('long')">细腻长文</button>
+        <div class="section-label">🎨 文风选择</div>
+        <div id="writing-style-cards" class="style-grid">
+          <div class="select-card style-card active" data-style="literary" onclick="selectWritingStyle('literary', this)">
+            <div class="sc-title"><span>细腻文学</span><span class="style-tag">默认</span></div>
+            <div class="sc-desc">偏严肃文学/轻文学质感，细腻、含蓄、画面感强。</div>
+          </div>
+          <div class="select-card style-card" data-style="light_novel" onclick="selectWritingStyle('light_novel', this)">
+            <div class="sc-title"><span>轻小说</span><span class="style-tag">灵动</span></div>
+            <div class="sc-desc">轻松明快、口语化、吐槽与心理活动多、对话活泼。</div>
+          </div>
+          <div class="select-card style-card" data-style="web_novel" onclick="selectWritingStyle('web_novel', this)">
+            <div class="sc-title"><span>网文爽文</span><span class="style-tag">高燃</span></div>
+            <div class="sc-desc">节奏快、情绪起伏大、强调爽点与旁观者反应，保留具体画面。</div>
+          </div>
+          <div class="select-card style-card" data-style="concise_fast" onclick="selectWritingStyle('concise_fast', this)">
+            <div class="sc-title"><span>简洁快节奏</span><span class="style-tag">干练</span></div>
+            <div class="sc-desc">文字精炼、动作推进快，仍保持画面感与节奏张力。</div>
+          </div>
+        </div>
+
+        <div class="section-label">✍️ 自定义文风（可选，优先级最高）</div>
+        <textarea id="custom-writing-style" class="field-input" rows="2"
+          placeholder="可选：填写额外文风要求（例如：模仿某作家的笔触、多写心理描写、偏好冷峻写实基调）"
+          oninput="onCustomWritingStyleInput()"></textarea>
+
+        <div class="section-label">📏 单回合剧情篇幅偏好</div>
+        <div class="seg-row seg-row-3">
+          <button class="seg-btn" type="button" id="len-short" onclick="setStoryLength('short')">短（350-500字）</button>
+          <button class="seg-btn active" type="button" id="len-medium" onclick="setStoryLength('medium')">中（600-900字）</button>
+          <button class="seg-btn" type="button" id="len-long" onclick="setStoryLength('long')">长（1000-1400字）</button>
         </div>
       </div>
     </div>
@@ -557,7 +583,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.2.1"></script>
+  <script src="app.js?v=1.3.0"></script>
 </body>
 
 </html>

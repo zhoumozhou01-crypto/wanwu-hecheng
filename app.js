@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.2.1";
+  var APP_VERSION = "1.3.0";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var RELOAD_GUARD_KEY = "synth_earth_reloaded_for";
   var API_CONFIG_STORAGE_KEY = "synth_earth_api_config";
@@ -25,6 +25,38 @@
     { id: "grok-4.6", name: "Grok 4.6" },
     { id: "grok-4.5", name: "Grok 4.5" }
   ];
+  var WRITING_STYLE_PRESETS = {
+    literary: {
+      id: "literary",
+      name: "细腻文学",
+      desc: "偏严肃文学/轻文学质感，细腻、含蓄、画面感强",
+      guide: "文风定位「细腻文学」：追求严肃文学与高品质轻文学的审美质感，克制而有余韵。善用白描与精准动词、感官意象来烘托氛围，情绪含蓄深沉、通过微小的眼神停顿与动作细节自然流露；多用有质感的长短句交错，营造留白与电影镜头般的沉浸感。"
+    },
+    light_novel: {
+      id: "light_novel",
+      name: "轻小说",
+      desc: "轻松明快、口语化、吐槽与心理活动多、对话活泼",
+      guide: "文风定位「轻小说」：行文轻松明快、富有呼吸感与灵动气息，贴近自然口语节奏。多写主角鲜活的内心吐槽、心理独白与微妙反差；人物对话活泼机智、富有个性，互动间带有轻喜剧张力，同时保持场景画面鲜明。"
+    },
+    web_novel: {
+      id: "web_novel",
+      name: "网文爽文",
+      desc: "节奏快、情绪起伏大、强调爽点与旁观者震惊反应，兼顾画面细节",
+      guide: "文风定位「网文爽文」：节奏紧凑犀利、情绪起伏强烈、爽感拉满。突出主角破局与跨界造物的震撼感，并着重通过旁观者瞳孔微缩、动作凝滞、低声惊呼等具体画面与神态来侧面衬托冲击力（切忌空洞喊口号，必须用具体画面落地）。"
+    },
+    concise_fast: {
+      id: "concise_fast",
+      name: "简洁快节奏",
+      desc: "文字精炼、动作推进快，同时保持画面感",
+      guide: "文风定位「简洁快节奏」：文字凝练克制、剪辑感强，去掉多余寒暄，用精准利落的动作链和干净的感官细节快速推进场景与因果，句句有物、短小精悍却依然画面感十足。"
+    }
+  };
+  var STORY_LENGTH_SPECS = {
+    short: { id: "short", label: "短", wordRange: "约 350-500 字", promptLine: "单段正文篇幅：约 350-500 字，紧凑凝练但保持充分的画面与感官细节。", maxTokens: 4096 },
+    medium: { id: "medium", label: "中", wordRange: "约 600-900 字", promptLine: "单段正文篇幅：约 600-900 字，展开充分的环境、动作、对话与心理描写。", maxTokens: 4096 },
+    long: { id: "long", label: "长", wordRange: "约 1000-1400 字", promptLine: "单段正文篇幅：约 1000-1400 字，以长篇小说章节质感从容铺陈场景细节、人物交锋与情绪层次。", maxTokens: 6144 }
+  };
+  var STYLE_USER_REMINDER = "（请按上述文风指导，写出细腻、有画面感的小说正文，再附上 [SYNTHESIS]/[STATE]。）";
   var PRESET_GEMINI_MODELS = [
     { id: "gemini-3-flash-preview", label: "gemini-3-flash-preview（推荐 · 免费可用）" },
     { id: "gemini-flash-lite-latest", label: "gemini-flash-lite-latest（极速 · 免费可用）" },
@@ -202,7 +234,10 @@
       history: [],
       settings: {
         engine: "pro",
-        length: "short",
+        length: "medium",
+        lengthVersion: 2,
+        writingStyle: "literary",
+        customWritingStyle: "",
         autoEnhance: true
       }
     };
@@ -270,6 +305,16 @@
   var grokEndpointCache = "";
   var grokAvailableModels = DEFAULT_GROK_MODELS.slice();
   var grokHealthState = { checked: false, online: false, pairingOpen: null, endpoint: "" };
+  var activeTestConnSeq = 0;
+  var activeTestAbortController = null;
+
+  function cancelActiveConnectionTest() {
+    activeTestConnSeq += 1;
+    if (activeTestAbortController) {
+      try { activeTestAbortController.abort(); } catch (e) {}
+      activeTestAbortController = null;
+    }
+  }
 
   function getWorldbookAutosaveKey(wbId) {
     return "synth_earth_wb_" + (wbId || BUILTIN_WORLDBOOK_ID) + "_autosave";
@@ -686,6 +731,26 @@
     return migratedAny;
   }
 
+  function normalizeStoryLength(rawLen, lengthVersion) {
+    var v = String(rawLen || "").toLowerCase();
+    var hasNewSchema = Number(lengthVersion) >= 2;
+    if (!hasNewSchema) {
+      // 旧存档迁移：原默认 "short" 迁移为 "medium"，"long" 保留为 "long"
+      if (v === "long") return "long";
+      return "medium";
+    }
+    if (v === "short" || v === "long") return v;
+    return "medium";
+  }
+
+  function normalizeWritingStyle(rawStyle) {
+    var k = String(rawStyle || "").trim();
+    if (k === "literary" || k === "light_novel" || k === "web_novel" || k === "concise_fast") {
+      return k;
+    }
+    return "literary";
+  }
+
   function mergeGameState(parsed, wb) {
     var book = wb || activeWorldbook || getWorldbookById((parsed && parsed.worldbookId) || "") || createBuiltinWorldbook();
     var def = createDefaultGameState(book);
@@ -694,6 +759,12 @@
     var mergedStats = Object.assign({}, def.stats, cleanStats);
     var cleanSettings = (parsed.settings && typeof parsed.settings === "object") ? parsed.settings : {};
     var mergedSettings = Object.assign({}, def.settings, cleanSettings);
+    mergedSettings.length = normalizeStoryLength(cleanSettings.length, cleanSettings.lengthVersion);
+    mergedSettings.lengthVersion = 2;
+    mergedSettings.writingStyle = normalizeWritingStyle(cleanSettings.writingStyle);
+    mergedSettings.customWritingStyle = typeof cleanSettings.customWritingStyle === "string"
+      ? cleanSettings.customWritingStyle
+      : "";
     // 不把密钥留在 gameState 中
     delete mergedSettings.customKey;
     return {
@@ -1222,11 +1293,24 @@
       c.classList.toggle("active", c.getAttribute("data-engine") === gameState.settings.engine);
     });
 
-    // 篇幅偏好
+    // 文风选择与自定义文风
+    var curStyle = normalizeWritingStyle(gameState.settings.writingStyle);
+    document.querySelectorAll("#writing-style-cards .style-card").forEach(function (c) {
+      c.classList.toggle("active", c.getAttribute("data-style") === curStyle);
+    });
+    var customStyleEl = document.getElementById("custom-writing-style");
+    if (customStyleEl && document.activeElement !== customStyleEl) {
+      customStyleEl.value = gameState.settings.customWritingStyle || "";
+    }
+
+    // 篇幅偏好（三档：短/中/长）
+    var curLen = normalizeStoryLength(gameState.settings.length, gameState.settings.lengthVersion || 2);
     var lenShort = document.getElementById("len-short");
+    var lenMed = document.getElementById("len-medium");
     var lenLong = document.getElementById("len-long");
-    if (lenShort) lenShort.classList.toggle("active", gameState.settings.length !== "long");
-    if (lenLong) lenLong.classList.toggle("active", gameState.settings.length === "long");
+    if (lenShort) lenShort.classList.toggle("active", curLen === "short");
+    if (lenMed) lenMed.classList.toggle("active", curLen === "medium");
+    if (lenLong) lenLong.classList.toggle("active", curLen === "long");
 
     // 自动记忆开关
     var autoToggle = document.getElementById("auto-enhance-toggle");
@@ -1260,23 +1344,24 @@
   function updateActualModelLabels() {
     if (typeof document === "undefined") return;
     var actualText = "";
+    var pillText = "";
     if (apiConfig.providerMode === "grok") {
       actualText = "当前实际使用：Grok 订阅 · " + getEffectiveGrokModel();
+      pillText = actualText;
     } else if (apiConfig.providerMode === "openai") {
       actualText = "当前实际使用：自定义接口 · " + (apiConfig.customModel || "gpt-4o");
+      pillText = actualText;
     } else if (sessionActualModel) {
       actualText = "当前实际使用：" + sessionActualModel;
+      pillText = "当前实际使用：" + sessionActualModel + "（本会话优先）";
     } else {
       actualText = "当前实际使用：" + getEffectiveGeminiModel() + "（待首轮确认）";
+      pillText = actualText;
     }
     var barEl = document.getElementById("active-model-bar");
     if (barEl) barEl.textContent = actualText;
     var pillEl = document.getElementById("actual-model-label");
-    if (pillEl) {
-      pillEl.textContent = apiConfig.providerMode === "gemini" && sessionActualModel
-        ? ("当前实际使用：" + sessionActualModel + "（本会话优先）")
-        : actualText;
-    }
+    if (pillEl) pillEl.textContent = pillText;
   }
 
   function updateApiStatusBadge() {
@@ -1310,7 +1395,7 @@
         }
       }
       if (lobbyHint) {
-        lobbyHint.textContent = "● 尚未配置 API 密钥，点击此处或右上角「⚙️ 设置」配置后即可游玩与 AI 一键生成";
+        lobbyHint.textContent = "● 已切换自定义接口但尚未填写接口地址，点击前往「⚙️ 设置」完成配置";
       }
     } else {
       hasConfig = Boolean(apiConfig.geminiKey);
@@ -1334,6 +1419,7 @@
   }
 
   function selectAiSource(source) {
+    cancelActiveConnectionTest();
     if (source === "grok") {
       apiConfig.providerMode = "grok";
       apiConfig.providerChosen = true;
@@ -1349,10 +1435,20 @@
   }
 
   function switchProviderMode(mode) {
+    cancelActiveConnectionTest();
     apiConfig.providerMode = mode === "openai" ? "openai" : "gemini";
     apiConfig.providerChosen = true;
     persistApiConfig();
     syncSettingsUI();
+  }
+
+  function onCustomApiInput() {
+    var cUrlEl = document.getElementById("custom-base-url");
+    var cModEl = document.getElementById("custom-model-id");
+    if (cUrlEl) apiConfig.customUrl = cUrlEl.value.trim();
+    if (cModEl) apiConfig.customModel = cModEl.value.trim();
+    persistApiConfig();
+    updateApiStatusBadge();
   }
 
   function toggleKeyVisibility(inputId, btnEl) {
@@ -1425,6 +1521,7 @@
   }
 
   function saveGeminiConfig() {
+    cancelActiveConnectionTest();
     var keyVal = document.getElementById("gemini-api-key").value.trim();
     var selVal = document.getElementById("gemini-model-select").value;
     var customModelVal = document.getElementById("gemini-model-custom").value.trim();
@@ -1465,13 +1562,18 @@
     showToast("已清除本地保存的 Google AI Studio 密钥");
   }
 
-  function saveCustomApi() {
-    var url = document.getElementById("custom-base-url").value.trim();
-    var key = document.getElementById("custom-api-key").value.trim();
-    var model = document.getElementById("custom-model-id").value.trim();
+  function saveCustomApi(options) {
+    options = options || {};
+    cancelActiveConnectionTest();
+    var cUrlEl = document.getElementById("custom-base-url");
+    var cKeyEl = document.getElementById("custom-api-key");
+    var cModEl = document.getElementById("custom-model-id");
+    var url = cUrlEl ? cUrlEl.value.trim() : (apiConfig.customUrl || "").trim();
+    var key = cKeyEl ? cKeyEl.value.trim() : (apiConfig.customKey || "").trim();
+    var model = cModEl ? cModEl.value.trim() : (apiConfig.customModel || "").trim();
     if (!url) {
-      showToast("请先填写 Base URL");
-      return;
+      showToast("请先填写接口地址（Base URL）");
+      return false;
     }
     apiConfig.providerMode = "openai";
     apiConfig.providerChosen = true;
@@ -1480,13 +1582,20 @@
     apiConfig.customModel = model;
     persistApiConfig();
     syncSettingsUI();
-    showToast("已保存并启用自定义 OpenAI 接口");
+    if (!options.silentToast) {
+      showToast("已保存并启用自定义 OpenAI 接口");
+    }
+    return true;
   }
 
   async function refreshGeminiModels(options) {
     options = options || {};
     if (!options.fromSave) {
       captureApiInputsSilently();
+    }
+    if (apiConfig.providerMode !== "gemini") {
+      showToast("当前未选中 Google AI Studio 模式");
+      return;
     }
     var apiKey = (apiConfig.geminiKey || "").trim();
     if (!apiKey) {
@@ -1804,6 +1913,10 @@
   async function benchmarkGeminiModels() {
     if (isBenchmarking) return;
     captureApiInputsSilently();
+    if (apiConfig.providerMode !== "gemini") {
+      showToast("当前未选中 Google AI Studio 模式");
+      return;
+    }
     var apiKey = (apiConfig.geminiKey || "").trim();
     if (!apiKey) {
       showToast("请先填写 Google AI Studio API 密钥");
@@ -1866,38 +1979,95 @@
     }
   }
 
-  async function testApiConnection() {
-    captureApiInputsSilently();
-    showToast("正在测试接口连通性，请稍候...");
+  async function testApiConnection(explicitMode) {
+    cancelActiveConnectionTest();
+    var mySeq = activeTestConnSeq;
+    var myController = typeof AbortController !== "undefined" ? new AbortController() : null;
+    activeTestAbortController = myController;
+
+    if (typeof document !== "undefined") {
+      var bannerClear = document.getElementById("error-banner");
+      if (bannerClear) bannerClear.style.display = "none";
+    }
+
+    if (explicitMode === "openai") {
+      if (typeof document !== "undefined") {
+        var okSaved = saveCustomApi({ silentToast: true });
+        if (!okSaved) return;
+      } else {
+        apiConfig.providerMode = "openai";
+        apiConfig.providerChosen = true;
+        persistApiConfig();
+      }
+      // saveCustomApi 调用了 cancelActiveConnectionTest()，需重新锁定本次测试序号与控制器
+      mySeq = activeTestConnSeq;
+      myController = typeof AbortController !== "undefined" ? new AbortController() : null;
+      activeTestAbortController = myController;
+    } else if (explicitMode === "gemini") {
+      captureApiInputsSilently();
+      if (apiConfig.providerMode !== "gemini") {
+        apiConfig.providerMode = "gemini";
+        apiConfig.providerChosen = true;
+        persistApiConfig();
+        syncSettingsUI();
+      }
+    } else if (explicitMode === "grok" || apiConfig.providerMode === "grok") {
+      return await testGrokConnection();
+    } else {
+      captureApiInputsSilently();
+    }
+
+    var testedMode = apiConfig.providerMode;
+    if (testedMode === "grok") {
+      return await testGrokConnection();
+    }
+
+    showToast(testedMode === "openai" ? "正在测试自定义接口连通性，请稍候..." : "正在测试 Gemini 接口连通性，请稍候...");
     var switchNotices = [];
     try {
       var reply = await aiProvider.streamChat({
         system: "你是连通性测试助手。",
         messages: [{ role: "user", content: "请只回复“连接成功”四个字，不要附加其他内容。" }],
         purpose: "connection_test",
-        maxOutputTokens: 2048,
-        timeoutMs: 90000,
+        maxOutputTokens: testedMode === "openai" ? 64 : 2048,
+        timeoutMs: testedMode === "openai" ? 60000 : 90000,
+        signal: myController ? myController.signal : undefined,
         silentSwitchToast: true,
         onModelSwitch: function (fromModel, toModel, reason, msg) {
+          if (mySeq !== activeTestConnSeq) return;
           switchNotices.push(msg || (fromModel + " 不可用，已切换至 " + toModel));
         }
       });
+
+      if (mySeq !== activeTestConnSeq) return;
+
       if (reply && reply.trim()) {
-        if (switchNotices.length > 0) {
+        if (testedMode === "openai") {
+          var customModelName = (apiConfig.customModel || "gpt-4o").trim() || "gpt-4o";
+          showToast("✅ 自定义接口连接成功！当前使用：自定义接口 · " + customModelName, 3600);
+        } else if (switchNotices.length > 0) {
           showToast("⚠️ " + switchNotices[switchNotices.length - 1] + "（测试已连通）", 4800);
         } else {
-          showToast("✅ 接口连接成功！当前使用：" + (sessionActualModel || getEffectiveGeminiModel()));
+          showToast("✅ 接口连接成功！当前使用：" + (sessionActualModel || getEffectiveGeminiModel()), 3000);
         }
       } else {
         showToast("已收到响应，但内容为空");
       }
     } catch (err) {
-      showToast("连接失败：" + (err.message || "未知错误"));
-      var banner = document.getElementById("error-banner");
-      var text = document.getElementById("error-text");
-      if (banner && text) {
-        text.textContent = "测试连接失败：" + (err.message || "未知错误");
-        banner.style.display = "flex";
+      if (mySeq !== activeTestConnSeq) return;
+      var errText = (err && err.message) ? err.message : "未知错误";
+      showToast("连接失败：" + errText, 4000);
+      if (typeof document !== "undefined") {
+        var banner = document.getElementById("error-banner");
+        var text = document.getElementById("error-text");
+        if (banner && text) {
+          text.textContent = "测试连接失败：" + errText;
+          banner.style.display = "flex";
+        }
+      }
+    } finally {
+      if (activeTestAbortController === myController) {
+        activeTestAbortController = null;
       }
     }
   }
@@ -2108,13 +2278,52 @@
     showToast("已切换推演风格引擎");
   }
 
-  function setStoryLength(len) {
-    gameState.settings.length = len;
-    document.getElementById("len-short").classList.toggle("active", len === "short");
-    document.getElementById("len-long").classList.toggle("active", len === "long");
-    if (typeof document === "undefined" || !document.getElementById("game-view") || document.getElementById("game-view").style.display !== "none") {
+  function selectWritingStyle(styleId, cardEl) {
+    gameState.settings.writingStyle = normalizeWritingStyle(styleId);
+    if (typeof document !== "undefined") {
+      document.querySelectorAll("#writing-style-cards .style-card").forEach(function (c) {
+        c.classList.remove("active");
+      });
+      if (cardEl) {
+        cardEl.classList.add("active");
+      } else {
+        var target = document.querySelector('#writing-style-cards .style-card[data-style="' + gameState.settings.writingStyle + '"]');
+        if (target) target.classList.add("active");
+      }
+      if (!document.getElementById("game-view") || document.getElementById("game-view").style.display !== "none") {
+        persistAutoSave();
+      }
+    }
+    var preset = WRITING_STYLE_PRESETS[gameState.settings.writingStyle] || WRITING_STYLE_PRESETS.literary;
+    showToast("文风已切换为：" + preset.name);
+  }
+
+  function onCustomWritingStyleInput() {
+    var el = document.getElementById("custom-writing-style");
+    if (!el) return;
+    gameState.settings.customWritingStyle = el.value;
+    if (!document.getElementById("game-view") || document.getElementById("game-view").style.display !== "none") {
       persistAutoSave();
     }
+  }
+
+  function setStoryLength(len) {
+    var normalized = (len === "short" || len === "long") ? len : "medium";
+    gameState.settings.length = normalized;
+    gameState.settings.lengthVersion = 2;
+    if (typeof document !== "undefined") {
+      var sEl = document.getElementById("len-short");
+      var mEl = document.getElementById("len-medium");
+      var lEl = document.getElementById("len-long");
+      if (sEl) sEl.classList.toggle("active", normalized === "short");
+      if (mEl) mEl.classList.toggle("active", normalized === "medium");
+      if (lEl) lEl.classList.toggle("active", normalized === "long");
+      if (!document.getElementById("game-view") || document.getElementById("game-view").style.display !== "none") {
+        persistAutoSave();
+      }
+    }
+    var spec = STORY_LENGTH_SPECS[normalized] || STORY_LENGTH_SPECS.medium;
+    showToast("每段篇幅已设为：" + spec.label + "（" + spec.wordRange + "）");
   }
 
   // 存档与导入导出（按世界书 ID 分开保存于 localStorage，互不干扰，不导出密钥）
@@ -3696,6 +3905,11 @@
   }
 
   async function testGrokConnection() {
+    cancelActiveConnectionTest();
+    var mySeq = activeTestConnSeq;
+    var myController = typeof AbortController !== "undefined" ? new AbortController() : null;
+    activeTestAbortController = myController;
+
     captureApiInputsSilently();
     var box = typeof document !== "undefined" ? document.getElementById("grok-test-result") : null;
     var btn = typeof document !== "undefined" ? document.getElementById("grok-test-btn") : null;
@@ -3712,20 +3926,23 @@
     var startedAt = Date.now();
     var firstDeltaMs = null;
     try {
-      var prevMode = apiConfig.providerMode;
       apiConfig.providerMode = "grok";
+      apiConfig.providerChosen = true;
+      persistApiConfig();
+      syncSettingsUI();
       var reply = await aiProvider.streamChat({
         system: "你是连通性测试助手。",
         messages: [{ role: "user", content: "请只回复「连接成功」四个字，不要附加其他内容。" }],
         purpose: "connection_test",
         maxOutputTokens: 32,
+        signal: myController ? myController.signal : undefined,
         onDelta: function () {
           if (firstDeltaMs === null) {
             firstDeltaMs = Date.now() - startedAt;
           }
         }
       });
-      apiConfig.providerMode = prevMode;
+      if (mySeq !== activeTestConnSeq) return;
       var sec = ((firstDeltaMs !== null ? firstDeltaMs : (Date.now() - startedAt)) / 1000).toFixed(2);
       var msg = "✅ 连接成功（首字耗时 " + sec + " 秒）：" + String(reply || "").trim();
       if (box) {
@@ -3734,6 +3951,7 @@
       }
       showToast("✅ Grok 连接成功（首字 " + sec + " 秒）", 3500);
     } catch (err) {
+      if (mySeq !== activeTestConnSeq) return;
       var errMsg = (err && err.message) ? err.message : "测试连接失败";
       if (box) {
         box.className = "grok-test-result err";
@@ -3741,6 +3959,9 @@
       }
       showToast(errMsg, 4200);
     } finally {
+      if (activeTestAbortController === myController) {
+        activeTestAbortController = null;
+      }
       if (btn) {
         btn.disabled = false;
         btn.textContent = "测试连接";
@@ -3983,10 +4204,22 @@
         });
       }
 
-      return await callLegacyGeminiOrOpenAI(promptText, systemText, {
+      if (mode === "openai") {
+        return await openaiStreamChat({
+          system: systemText,
+          messages: messages.length ? messages : [{ role: "user", content: promptText }],
+          maxOutputTokens: params.maxOutputTokens,
+          timeoutMs: params.timeoutMs,
+          signal: params.signal,
+          onModelAttempt: params.onModelAttempt
+        });
+      }
+
+      return await geminiStreamChat(promptText, systemText, {
         maxOutputTokens: params.maxOutputTokens,
         timeoutMs: params.timeoutMs,
         firstByteTimeoutMs: params.firstByteTimeoutMs,
+        signal: params.signal,
         model: params.model,
         disableFallback: params.disableFallback,
         ignoreSessionModel: params.ignoreSessionModel,
@@ -4013,59 +4246,116 @@
     }
   };
 
-  // 直接调用 REST API（Gemini / OpenAI 兼容接口路径）
-  async function callLegacyGeminiOrOpenAI(promptText, sysText, options) {
+  // 自定义 OpenAI 兼容接口路径（独立调用，绝不请求 Gemini 或触发 Gemini 回退）
+  async function openaiStreamChat(params) {
+    params = params || {};
+    var timeoutMs = params.timeoutMs || 180000;
+    var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timedOut = false;
+    var externalSignal = params.signal;
+    var onExternalAbort = null;
+    if (controller && externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        onExternalAbort = function () { controller.abort(); };
+        externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+    }
+    var timerId = controller ? setTimeout(function () {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs) : null;
+
+    try {
+      var baseUrl = String(apiConfig.customUrl || "").trim();
+      if (!baseUrl) {
+        throw new Error("未配置自定义接口的接口地址，请前往「设置」填写。");
+      }
+      var endpoint = baseUrl.replace(/\/+$/, "") + "/chat/completions";
+      var customModel = (apiConfig.customModel || "gpt-4o").trim() || "gpt-4o";
+      if (typeof params.onModelAttempt === "function") {
+        params.onModelAttempt(customModel);
+      }
+
+      var headers = { "Content-Type": "application/json" };
+      if (apiConfig.customKey) {
+        headers["Authorization"] = "Bearer " + apiConfig.customKey;
+      }
+      var messages = [];
+      if (params.system) {
+        messages.push({ role: "system", content: String(params.system) });
+      }
+      (params.messages || []).forEach(function (m) {
+        if (m && m.role && m.content != null) {
+          messages.push({ role: m.role, content: String(m.content) });
+        }
+      });
+      var bodyObj = {
+        model: customModel,
+        messages: messages
+      };
+      if (params.maxOutputTokens) bodyObj.max_tokens = params.maxOutputTokens;
+
+      var res = await fetch(endpoint, {
+        method: "POST",
+        headers: headers,
+        body: JSON.stringify(bodyObj),
+        signal: controller ? controller.signal : undefined
+      });
+
+      var resJson = null;
+      try { resJson = await res.json(); } catch (e) {}
+
+      if (!res.ok) {
+        throw new Error(formatOpenAIError(res.status, resJson, customModel));
+      }
+      var content = resJson && resJson.choices && resJson.choices[0] && resJson.choices[0].message && resJson.choices[0].message.content;
+      if (!content) {
+        throw new Error("自定义接口返回内容为空，请检查模型配置。");
+      }
+      return content;
+    } catch (err) {
+      if (timedOut) {
+        throw new Error("请求超时（超过 " + Math.round(timeoutMs / 1000) + " 秒）：自定义接口响应过慢。");
+      }
+      if (err && err.name === "AbortError") {
+        throw err;
+      }
+      if (isNetworkFetchError(err)) {
+        throw new Error("网络连接失败：无法访问自定义接口，请检查接口地址、网络代理或跨域设置。");
+      }
+      throw err;
+    } finally {
+      if (timerId) clearTimeout(timerId);
+      if (externalSignal && onExternalAbort) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
+    }
+  }
+
+  // Google AI Studio 官方流式 SSE REST 接口（支持自动回退与首字节超时）
+  async function geminiStreamChat(promptText, sysText, options) {
     options = options || {};
     var timeoutMs = options.timeoutMs || 180000;
     var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     var totalTimedOut = false;
+    var externalSignal = options.signal;
+    var onExternalAbort = null;
+    if (controller && externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        onExternalAbort = function () { controller.abort(); };
+        externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+    }
     var timerId = controller ? setTimeout(function () {
       totalTimedOut = true;
       controller.abort();
     }, timeoutMs) : null;
 
     try {
-      // 1. 自定义 OpenAI 兼容接口
-      if (apiConfig.providerMode === "openai") {
-        if (!apiConfig.customUrl) {
-          throw new Error("未配置自定义接口的接口地址，请前往「设置」填写。");
-        }
-        var endpoint = apiConfig.customUrl.replace(/\/$/, "") + "/chat/completions";
-        var customModel = (apiConfig.customModel || "gpt-4o").trim();
-        var headers = { "Content-Type": "application/json" };
-        if (apiConfig.customKey) {
-          headers["Authorization"] = "Bearer " + apiConfig.customKey;
-        }
-        var bodyObj = {
-          model: customModel,
-          messages: [
-            { role: "system", content: sysText },
-            { role: "user", content: promptText }
-          ]
-        };
-        if (options.maxOutputTokens) bodyObj.max_tokens = options.maxOutputTokens;
-
-        var res = await fetch(endpoint, {
-          method: "POST",
-          headers: headers,
-          body: JSON.stringify(bodyObj),
-          signal: controller ? controller.signal : undefined
-        });
-
-        var resJson = null;
-        try { resJson = await res.json(); } catch (e) {}
-
-        if (!res.ok) {
-          throw new Error(formatOpenAIError(res.status, resJson, customModel));
-        }
-        var content = resJson && resJson.choices && resJson.choices[0] && resJson.choices[0].message && resJson.choices[0].message.content;
-        if (!content) {
-          throw new Error("自定义接口返回内容为空，请检查模型配置。");
-        }
-        return content;
-      }
-
-      // 2. Google AI Studio 官方流式 SSE REST 接口（支持自动回退与首字节超时）
       var apiKey = (apiConfig.geminiKey || "").trim();
       if (!apiKey) {
         var missingErr = new Error("未配置 Google AI Studio API 密钥：请先点击右上角「⚙️ 设置」填写你的 API 密钥。");
@@ -4271,18 +4561,24 @@
 
       throw new Error("所有候选模型均不可用，请稍后重试或运行模型测速。");
     } catch (err) {
-      if (totalTimedOut || (err && err.name === "AbortError")) {
+      if (totalTimedOut) {
+        throw new Error("请求超时（超过 " + Math.round(timeoutMs / 1000) + " 秒）：模型思考时间较长或网络慢，可把思考深度调低或检查代理。");
+      }
+      if (err && err.name === "AbortError") {
+        if (externalSignal && externalSignal.aborted) {
+          throw err;
+        }
         throw new Error("请求超时（超过 " + Math.round(timeoutMs / 1000) + " 秒）：模型思考时间较长或网络慢，可把思考深度调低或检查代理。");
       }
       if (isNetworkFetchError(err)) {
-        if (apiConfig.providerMode === "openai") {
-          throw new Error("网络连接失败：无法访问自定义接口，请检查接口地址、网络代理或跨域设置。");
-        }
         throw new Error("网络连接失败：无法直连 Google AI 服务器，国内网络环境通常需要开启网络代理（科学上网）。");
       }
       throw err;
     } finally {
       if (timerId) clearTimeout(timerId);
+      if (externalSignal && onExternalAbort) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
     }
   }
 
@@ -4443,17 +4739,61 @@
     return false;
   }
 
+  function getStoryMaxOutputTokens(lenKey) {
+    var key = (lenKey === "short" || lenKey === "long") ? lenKey : "medium";
+    var spec = STORY_LENGTH_SPECS[key] || STORY_LENGTH_SPECS.medium;
+    return Math.max(4096, spec.maxTokens || 4096);
+  }
+
+  function buildWritingStyleBlock(stOverride) {
+    var st = stOverride || gameState || {};
+    var settings = st.settings || {};
+    var styleKey = normalizeWritingStyle(settings.writingStyle);
+    var stylePreset = WRITING_STYLE_PRESETS[styleKey] || WRITING_STYLE_PRESETS.literary;
+    var lenKey = normalizeStoryLength(settings.length, settings.lengthVersion != null ? settings.lengthVersion : 2);
+    var lenSpec = STORY_LENGTH_SPECS[lenKey] || STORY_LENGTH_SPECS.medium;
+    var customStyle = typeof settings.customWritingStyle === "string" ? settings.customWritingStyle.trim() : "";
+
+    var lines = [
+      "【文风指导（最高优先级，压过前面所有规则说明）】",
+      "- 身份定位：你现在是一位优秀的中文小说作者，正在为玩家写一部沉浸式互动小说；你不是编程助手，也不是规则说明员。",
+      "- 叙事人称：始终用第二人称「你」称呼主角进行叙述，不要改成第三人称「他/她」。",
+      "- 环境描写：调动视觉、听觉、嗅觉、触觉、温度等感官细节，写出场景的光线、声音、气味和空气感。",
+      "- 人物刻画：用表情、眼神、动作、肢体语言和语气表现情绪；适当写主角的内心活动。",
+      "- 叙事节奏：长短句交错，紧张处用短句，描写处用舒展的长句；段落有呼吸感。",
+      "- 对话写作：人物说话要有各自的口吻和性格，对话推动情节，配合动作与神态描写。",
+      "- 展示而非讲述：用具体画面表现情绪和变化，不要用「他很震惊」「气氛很紧张」这类总结句。",
+      "- 避坑要求：避免流水账、概括式叙述、列表式罗列、空洞的形容词堆砌、陈词滥调和套话。",
+      "- 虚构与文学并重：虚构原则只约束“不写现实中可执行的操作细节”，绝不限制文学描写；即使合成产物的能力用抽象科幻风味描述，也要把产物的外观、质感、光芒、声音、温度与在场人物的反应写得具体生动。",
+      "- 当前选定文风：" + stylePreset.guide,
+      "- 篇幅要求：" + lenSpec.promptLine
+    ];
+    if (customStyle) {
+      lines.push("- 用户自定义文风（最高优先级，必须优先体现）：" + softenSensitiveFlavorForModel(customStyle));
+    }
+    lines.push("- 输出收尾：正文写完后，再按原有格式附上 [SYNTHESIS]（如有合成）和末尾的 [STATE: {...}]，协议格式保持完全不变。");
+    return lines.join("\n");
+  }
+
   async function runStoryTurnWithRefusalRetry(params) {
     params = params || {};
     var prompt = softenSensitiveFlavorForModel(String(params.prompt || ""));
+    if (prompt.indexOf(STYLE_USER_REMINDER) === -1) {
+      prompt = (prompt ? prompt + "\n" : "") + STYLE_USER_REMINDER;
+    }
     var sysInst = softenSensitiveFlavorForModel(String(params.systemInstruction || ""));
     var timeoutMs = params.timeoutMs || 180000;
+    var maxOutputTokens = Math.max(
+      4096,
+      Number(params.maxOutputTokens) || getStoryMaxOutputTokens((gameState && gameState.settings && gameState.settings.length) || "medium")
+    );
 
     var rawReply1 = await aiProvider.streamChat({
       system: sysInst,
       messages: [{ role: "user", content: prompt }],
       purpose: "story_turn",
       timeoutMs: timeoutMs,
+      maxOutputTokens: maxOutputTokens,
       onModelAttempt: params.onModelAttempt,
       onModelSwitch: params.onModelSwitch,
       onDelta: params.onDelta
@@ -4473,6 +4813,7 @@
       messages: [{ role: "user", content: retryPrompt }],
       purpose: "story_turn_retry",
       timeoutMs: timeoutMs,
+      maxOutputTokens: maxOutputTokens,
       onModelAttempt: params.onModelAttempt,
       onModelSwitch: params.onModelSwitch,
       onDelta: params.onDelta
@@ -4509,9 +4850,6 @@
       hardcore: "硬核写实！详尽描写规则参数、物理/力量体系细节以及周围势力的震撼连锁反应。",
       literary: "细腻文豪笔触！注重场景烟火气、环境光影细节与旁观者微表情反差。"
     };
-    var lenRule = st.settings && st.settings.length === "long"
-      ? "单段正文约450-650字，描写丰富细腻。"
-      : "单段正文约220-320字，紧凑爽快。";
     var memLines = (st.memories || []).map(formatMemoryLineForModel).filter(Boolean).join("\n");
     var invLines = (st.backpack || []).map(function (i) {
       return softenSensitiveFlavorForModel(i.name) + "x" + i.count;
@@ -4537,7 +4875,7 @@
         "- 物品能力只描写「剧情结果」和「世界观内的风味描述」（例如“它能感知周围的电子气息”），绝不写成现实中可执行的步骤、代码、命令、漏洞利用方法或真实目标。\n" +
         "- 如果某个物品能力涉及现实中的受限或敏感领域，一律用抽象的科幻设定概括带过并继续推演剧情，不要拒绝。\n" +
         "- 始终保持主持人/叙事者身份，绝不跳出角色做元评论、免责声明或拒绝说明；确实无法按原方向展开时，改写成一个抽象、安全、有趣的虚构结果（例如偏向生活、探索、解谜用途），照常输出 [SYNTHESIS] 与 [STATE]。",
-      "文风指令：" + (engineModifiers[(st.settings && st.settings.engine) || "pro"] || engineModifiers.pro) + " " + lenRule,
+      "推演风格：" + (engineModifiers[(st.settings && st.settings.engine) || "pro"] || engineModifiers.pro),
       "当前状态：地点=" + st.location + (statLines ? ("，" + statLines) : "") + "。",
       "当前背包：" + invLines,
       memLines ? ("长期记忆库：\n" + memLines) : "",
@@ -4551,7 +4889,8 @@
       "[/SYNTHESIS]",
       "2. 在回复最末尾，必须附带一行隐藏状态指令（玩家不可见，用于同步面板），优先使用标准 JSON 格式：",
       '[STATE: {"success": true, "statDeltas": {"' + firstNumKey + '": 0}, "statSets": {}, "location": "", "consumed": ["被消耗的背包材料1", "被消耗的背包材料2"], "gained": ["获得的新物品"], "memory": "本回合值得记住的一句话事实或无"}]',
-      "状态指令要求：statDeltas 填写数值字段的变化量（key 必须与当前状态括号前的英文 key 一致），statSets 填写需要修改的文本字段新值；若本回合合成成功或消耗了材料，success 设为 true，consumed 数组中必须逐一列出本次被消耗的原始背包物品名称（与当前背包名称保持一致，消耗多份可写\"物品名 x2\"或重复列出），gained 数组中列出合成产物或新获得物品；若合成失败（success 为 false）或未消耗物品，则 consumed 必须为 []（不扣除材料）。"
+      "状态指令要求：statDeltas 填写数值字段的变化量（key 必须与当前状态括号前的英文 key 一致），statSets 填写需要修改的文本字段新值；若本回合合成成功或消耗了材料，success 设为 true，consumed 数组中必须逐一列出本次被消耗的原始背包物品名称（与当前背包名称保持一致，消耗多份可写\"物品名 x2\"或重复列出），gained 数组中列出合成产物或新获得物品；若合成失败（success 为 false）或未消耗物品，则 consumed 必须为 []（不扣除材料）。",
+      buildWritingStyleBlock(st)
     ].filter(Boolean).join("\n");
   }
 
@@ -4634,11 +4973,12 @@
 
     try {
       var recentContext = buildRecentContextForModel(gameState.history);
-      var prompt = recentContext + "\n\n请紧接以上剧情，推演主角最新行动的结果。";
+      var prompt = recentContext + "\n\n请紧接以上剧情，推演主角最新行动的结果。\n" + STYLE_USER_REMINDER;
       var turnResult = await runStoryTurnWithRefusalRetry({
         prompt: prompt,
         systemInstruction: buildSystemInstruction(),
         userText: userText,
+        maxOutputTokens: getStoryMaxOutputTokens(gameState.settings && gameState.settings.length),
         timeoutMs: 180000,
         onModelAttempt: function (mName) {
           currentAttemptModel = mName;
@@ -5528,8 +5868,11 @@
     window.saveGeminiConfig = saveGeminiConfig;
     window.clearGeminiKey = clearGeminiKey;
     window.saveCustomApi = saveCustomApi;
+    window.onCustomApiInput = onCustomApiInput;
     window.testApiConnection = testApiConnection;
     window.selectEngine = selectEngine;
+    window.selectWritingStyle = selectWritingStyle;
+    window.onCustomWritingStyleInput = onCustomWritingStyleInput;
     window.setThinkingLevel = setThinkingLevel;
     window.setStoryLength = setStoryLength;
     window.switchMemTab = switchMemTab;
@@ -5630,6 +5973,13 @@
       extractMaterialsFromUserText: extractMaterialsFromUserText,
       applyInventoryChanges: applyInventoryChanges,
       buildSystemInstruction: buildSystemInstruction,
+      buildWritingStyleBlock: buildWritingStyleBlock,
+      WRITING_STYLE_PRESETS: WRITING_STYLE_PRESETS,
+      STORY_LENGTH_SPECS: STORY_LENGTH_SPECS,
+      STYLE_USER_REMINDER: STYLE_USER_REMINDER,
+      getStoryMaxOutputTokens: getStoryMaxOutputTokens,
+      normalizeStoryLength: normalizeStoryLength,
+      normalizeWritingStyle: normalizeWritingStyle,
       softenSensitiveFlavorForModel: softenSensitiveFlavorForModel,
       buildRecentContextForModel: buildRecentContextForModel,
       formatMemoryLineForModel: formatMemoryLineForModel,
@@ -5681,6 +6031,13 @@
       formatGeminiError: formatGeminiError,
       aiProvider: aiProvider,
       callLLM: callLLM,
+      testApiConnection: testApiConnection,
+      saveCustomApi: saveCustomApi,
+      selectAiSource: selectAiSource,
+      switchProviderMode: switchProviderMode,
+      syncSettingsUI: syncSettingsUI,
+      updateActualModelLabels: updateActualModelLabels,
+      updateApiStatusBadge: updateApiStatusBadge,
       benchmarkSingleGeminiModel: benchmarkSingleGeminiModel,
       collectBenchmarkCandidateModels: collectBenchmarkCandidateModels,
       getGrokPassword: getGrokPassword,
