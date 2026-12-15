@@ -2711,19 +2711,15 @@
     if (grokImgStyleEl) {
       grokImgStyleEl.value = apiConfig.imageStyle === "realistic" ? "realistic" : "anime";
     }
-    var imgDirectUrlEl = document.getElementById("image-direct-url");
     var imgDirectKeyEl = document.getElementById("image-direct-key");
-    var imgDirectModelEl = document.getElementById("image-direct-model");
-    if (
-      (imgDirectUrlEl && ((imgDirectUrlEl.dataset && imgDirectUrlEl.dataset.synced === "1") || imgDirectUrlEl.tagName === "INPUT" || String(imgDirectUrlEl.value || "").trim())) ||
-      (imgDirectKeyEl && ((imgDirectKeyEl.dataset && imgDirectKeyEl.dataset.synced === "1") || imgDirectKeyEl.tagName === "INPUT" || String(imgDirectKeyEl.value || "").trim())) ||
-      (imgDirectModelEl && ((imgDirectModelEl.dataset && imgDirectModelEl.dataset.synced === "1") || imgDirectModelEl.tagName === "INPUT" || String(imgDirectModelEl.value || "").trim()))
-    ) {
+    if (imgDirectKeyEl && imgDirectKeyEl.dataset && imgDirectKeyEl.dataset.synced === "1") {
+      var imgDirectUrlEl = document.getElementById("image-direct-url");
+      var imgDirectModelEl = document.getElementById("image-direct-model");
       var curDirect = getImageDirectConfig();
       persistImageDirectConfig({
         source: curDirect.source,
         baseUrl: imgDirectUrlEl ? imgDirectUrlEl.value : curDirect.baseUrl,
-        apiKey: imgDirectKeyEl ? imgDirectKeyEl.value : curDirect.apiKey,
+        apiKey: imgDirectKeyEl.value,
         model: imgDirectModelEl ? imgDirectModelEl.value : curDirect.model
       });
     }
@@ -3581,26 +3577,7 @@
     if (grokImgStyleEl) {
       grokImgStyleEl.value = apiConfig.imageStyle === "realistic" ? "realistic" : "anime";
     }
-    var imgDirectUrlEl = document.getElementById("image-direct-url");
-    var imgDirectKeyEl = document.getElementById("image-direct-key");
-    var imgDirectModelEl = document.getElementById("image-direct-model");
-    if (
-      (imgDirectUrlEl && ((imgDirectUrlEl.dataset && imgDirectUrlEl.dataset.synced === "1") || imgDirectUrlEl.tagName === "INPUT" || String(imgDirectUrlEl.value || "").trim())) ||
-      (imgDirectKeyEl && ((imgDirectKeyEl.dataset && imgDirectKeyEl.dataset.synced === "1") || imgDirectKeyEl.tagName === "INPUT" || String(imgDirectKeyEl.value || "").trim())) ||
-      (imgDirectModelEl && ((imgDirectModelEl.dataset && imgDirectModelEl.dataset.synced === "1") || imgDirectModelEl.tagName === "INPUT" || String(imgDirectModelEl.value || "").trim()))
-    ) {
-      var curDirect = getImageDirectConfig();
-      persistImageDirectConfig({
-        source: curDirect.source,
-        baseUrl: imgDirectUrlEl ? imgDirectUrlEl.value : curDirect.baseUrl,
-        apiKey: imgDirectKeyEl ? imgDirectKeyEl.value : curDirect.apiKey,
-        model: imgDirectModelEl ? imgDirectModelEl.value : curDirect.model
-      });
-    }
-    var grokTimeEl = document.getElementById("grok-first-byte-timeout-sec");
-    if (grokTimeEl) grokTimeEl.value = String(getGrokFirstByteTimeoutSec());
-    renderGrokModelSelect();
-    renderGrokStatusRow();
+    // v1.13.0 修复：syncSettingsUI 只把已保存的直连设置显示到输入框，不再把（可能尚未填充的）输入框写回存储，避免刷新后密钥被清空
     syncImageSettingsUI();
 
     // 接口模式切换按钮（Gemini / OpenAI）
@@ -11187,11 +11164,7 @@
     var urlEl = document.getElementById("image-direct-url");
     var keyEl = document.getElementById("image-direct-key");
     var modelEl = document.getElementById("image-direct-model");
-    return Boolean(
-      (urlEl && ((urlEl.dataset && urlEl.dataset.synced === "1") || urlEl.tagName === "INPUT" || String(urlEl.value || "").trim())) ||
-      (keyEl && ((keyEl.dataset && keyEl.dataset.synced === "1") || keyEl.tagName === "INPUT" || String(keyEl.value || "").trim())) ||
-      (modelEl && ((modelEl.dataset && modelEl.dataset.synced === "1") || modelEl.tagName === "INPUT" || String(modelEl.value || "").trim()))
-    );
+    return Boolean(keyEl && keyEl.dataset && keyEl.dataset.synced === "1");
   }
 
   function setImageSource(source) {
