@@ -63,7 +63,7 @@ function makeJsonErrResponse(status, obj) {
 async function runCoherenceTests() {
   // 1. 消息数组交替、以 user 开始、跳过 refused、去掉 [STATE] 保留 [SYNTHESIS]、末尾锚定且无文风提醒
   (function testAlternatingMessagesAndAnchoring() {
-    assert.strictEqual(app.APP_VERSION, "1.8.0");
+    assert.strictEqual(app.APP_VERSION, "1.8.1");
 
     var history = [
       { role: "ai", text: "开场白：秋叶原雨夜霓虹。\n[STATE: {\"success\": true}]" },

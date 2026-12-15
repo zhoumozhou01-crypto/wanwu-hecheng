@@ -257,17 +257,34 @@ header {
 
 html.is-pseudo-fullscreen,
 body.is-pseudo-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   height: 100dvh;
   overflow: hidden;
+  background: var(--bg-main);
 }
 
+html:fullscreen,
+html:-webkit-full-screen,
+html:-ms-fullscreen {
+  width: 100%;
+  height: 100%;
+  background: var(--bg-main);
+  color: var(--text-main);
+}
+
+body.is-pseudo-fullscreen .app-view,
+body.is-pseudo-fullscreen #lobby-view,
 body.is-pseudo-fullscreen #game-view {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 10;
   width: 100%;
+  height: 100%;
   height: 100dvh;
-  background: var(--bg-page);
+  background: var(--bg-main);
 }
 
 .top-bar {

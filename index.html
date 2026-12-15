@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0E1116">
   <title>万物合成 · 世界书库</title>
-  <link rel="stylesheet" href="style.css?v=1.8.0">
+  <link rel="stylesheet" href="style.css?v=1.8.1">
 </head>
 
 <body>
@@ -39,6 +39,8 @@
           <div class="sub">夜航星海，推演万象世界</div>
         </div>
         <div class="top-actions">
+          <button id="lobby-fullscreen-btn" class="icon-btn compact-head-btn" type="button" data-fullscreen-toggle="1"
+            onclick="toggleFullscreenMode()" aria-label="进入全屏" title="进入全屏">⛶</button>
           <button class="icon-btn" type="button" onclick="openOverlay('model-overlay')">⚙️ 设置</button>
         </div>
       </div>
@@ -64,7 +66,7 @@
       <div id="worldbook-list" class="wb-grid"></div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.8.0</span>
+        <span id="lobby-version-label">当前版本 v1.8.1</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </div>
@@ -79,8 +81,8 @@
           <span id="header-compact-text">现代地球：终极万物合成 · 第1天 · 清晨</span>
         </button>
         <div class="header-compact-actions">
-          <button id="fullscreen-compact-btn" class="icon-btn compact-head-btn" type="button"
-            onclick="toggleFullscreenMode()" aria-label="进入全屏" title="全屏">⛶</button>
+          <button id="fullscreen-compact-btn" class="icon-btn compact-head-btn" type="button" data-fullscreen-toggle="1"
+            onclick="toggleFullscreenMode()" aria-label="进入全屏" title="进入全屏">⛶</button>
           <button id="header-expand-btn" class="icon-btn compact-head-btn" type="button"
             onclick="toggleHeaderCollapsed()" aria-label="展开顶部栏" title="展开顶部">⌄</button>
         </div>
@@ -101,8 +103,8 @@
           <div class="sub" id="header-sub">第1天 · 清晨 🌅 · 东京·台东区·浅草桥</div>
         </div>
         <div class="top-actions">
-          <button id="fullscreen-toggle-btn" class="icon-btn compact-head-btn" type="button"
-            onclick="toggleFullscreenMode()" aria-label="进入全屏" title="全屏">⛶</button>
+          <button id="fullscreen-toggle-btn" class="icon-btn compact-head-btn" type="button" data-fullscreen-toggle="1"
+            onclick="toggleFullscreenMode()" aria-label="进入全屏" title="进入全屏">⛶</button>
           <button class="icon-btn compact-head-btn" type="button" onclick="openOverlay('model-overlay')"
             aria-label="设置" title="设置">⚙️</button>
           <button id="header-collapse-btn" class="icon-btn compact-head-btn" type="button"
@@ -188,7 +190,7 @@
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.8.0</span>
+        <span id="drawer-version-label">当前版本 v1.8.1</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </aside>
@@ -832,7 +834,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.8.0"></script>
+  <script src="app.js?v=1.8.1"></script>
 </body>
 
 </html>

@@ -1,9 +1,10 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.8.0";
+  var APP_VERSION = "1.8.1";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var HEADER_COLLAPSED_STORAGE_KEY = "synth_earth_header_collapsed";
+  var FULLSCREEN_PREF_STORAGE_KEY = "synth_earth_fullscreen_pref";
   var RELOAD_GUARD_KEY = "synth_earth_reloaded_for";
   var API_CONFIG_STORAGE_KEY = "synth_earth_api_config";
   var GROK_PASSWORD_STORAGE_KEY = "synth_grok_password";
@@ -2749,10 +2750,13 @@
     });
   }
 
-  // ========== 剧情页顶栏折叠与全屏（含页面内伪全屏兜底） ==========
+  // ========== 全局全屏（含页面内伪全屏兜底与偏好记忆）与剧情页顶栏折叠 ==========
   var headerCollapsed = false;
   var preFullscreenHeaderCollapsed = null;
   var isPseudoFullscreen = false;
+  var fullscreenDesired = false;
+  var pendingGestureSystemFs = false;
+  var gestureFsUpgradeBound = false;
 
   function loadHeaderCollapsedPreference() {
     var saved = safeStore.get(HEADER_COLLAPSED_STORAGE_KEY);
@@ -2766,7 +2770,77 @@
   }
 
   function isAnyFullscreenActive() {
-    return Boolean(isPseudoFullscreen || isSystemFullscreenActive());
+    return Boolean(fullscreenDesired || isPseudoFullscreen || isSystemFullscreenActive());
+  }
+
+  function persistFullscreenPreference(enabled) {
+    fullscreenDesired = Boolean(enabled);
+    safeStore.set(FULLSCREEN_PREF_STORAGE_KEY, fullscreenDesired ? "1" : "0");
+  }
+
+  function unbindGestureFullscreenUpgrade() {
+    pendingGestureSystemFs = false;
+    if (typeof document !== "undefined" && gestureFsUpgradeBound && typeof document.removeEventListener === "function") {
+      document.removeEventListener("click", handleGestureFullscreenUpgrade, true);
+      gestureFsUpgradeBound = false;
+    }
+  }
+
+  function handleGestureFullscreenUpgrade(ev) {
+    if (!pendingGestureSystemFs) {
+      unbindGestureFullscreenUpgrade();
+      return;
+    }
+    var targetEl = ev && ev.target;
+    if (targetEl && typeof targetEl.closest === "function" && targetEl.closest("[data-fullscreen-toggle]")) {
+      unbindGestureFullscreenUpgrade();
+      return;
+    }
+    unbindGestureFullscreenUpgrade();
+    if (!fullscreenDesired || isSystemFullscreenActive()) return;
+    var root = typeof document !== "undefined" ? document.documentElement : null;
+    var reqFn = root && (root.requestFullscreen || root.webkitRequestFullscreen || root.msRequestFullscreen);
+    if (typeof reqFn !== "function") return;
+    try {
+      var ret = reqFn.call(root);
+      if (ret && typeof ret.then === "function") {
+        ret.then(function () {
+          isPseudoFullscreen = false;
+          syncHeaderAndFullscreenUI();
+        }).catch(function () {
+          // 静默保持页面内伪全屏，不重复弹出提示
+          isPseudoFullscreen = true;
+          syncHeaderAndFullscreenUI();
+        });
+      }
+    } catch (e) {}
+  }
+
+  function bindGestureFullscreenUpgradeOnce() {
+    pendingGestureSystemFs = true;
+    if (typeof document !== "undefined" && !gestureFsUpgradeBound && typeof document.addEventListener === "function") {
+      gestureFsUpgradeBound = true;
+      document.addEventListener("click", handleGestureFullscreenUpgrade, true);
+    }
+  }
+
+  function loadFullscreenPreference() {
+    var saved = safeStore.get(FULLSCREEN_PREF_STORAGE_KEY);
+    var want = saved === "1" || saved === "true";
+    fullscreenDesired = want;
+    if (want) {
+      if (preFullscreenHeaderCollapsed === null) {
+        preFullscreenHeaderCollapsed = Boolean(headerCollapsed);
+      }
+      isPseudoFullscreen = !isSystemFullscreenActive();
+      setHeaderCollapsed(true, { skipPersist: true });
+      bindGestureFullscreenUpgradeOnce();
+    } else {
+      isPseudoFullscreen = false;
+      unbindGestureFullscreenUpgrade();
+      syncHeaderAndFullscreenUI();
+    }
+    return want;
   }
 
   function syncHeaderAndFullscreenUI() {
@@ -2777,6 +2851,7 @@
     var expandBtn = document.getElementById("header-expand-btn");
     var fsBtn = document.getElementById("fullscreen-toggle-btn");
     var fsCompactBtn = document.getElementById("fullscreen-compact-btn");
+    var lobbyFsBtn = document.getElementById("lobby-fullscreen-btn");
 
     var activeFs = isAnyFullscreenActive();
     var effectiveCollapsed = Boolean(headerCollapsed);
@@ -2797,24 +2872,25 @@
       expandBtn.setAttribute("aria-expanded", effectiveCollapsed ? "false" : "true");
     }
 
-    [fsBtn, fsCompactBtn].forEach(function (btn) {
+    [lobbyFsBtn, fsBtn, fsCompactBtn].forEach(function (btn) {
       if (!btn) return;
       btn.classList.toggle("active", activeFs);
       btn.setAttribute("aria-pressed", activeFs ? "true" : "false");
       btn.setAttribute("aria-label", activeFs ? "退出全屏" : "进入全屏");
       btn.title = activeFs ? "退出全屏" : "进入全屏";
-      if (btn.id === "fullscreen-toggle-btn") {
-        btn.textContent = activeFs ? "⛶ 退出" : "⛶";
-      } else {
+      if (btn.id === "fullscreen-compact-btn") {
         btn.textContent = "⛶";
+      } else {
+        btn.textContent = activeFs ? "⛶ 退出" : "⛶";
       }
     });
 
+    var applyPseudo = Boolean(isPseudoFullscreen || (fullscreenDesired && !isSystemFullscreenActive()));
     if (document.documentElement) {
-      document.documentElement.classList.toggle("is-pseudo-fullscreen", Boolean(isPseudoFullscreen));
+      document.documentElement.classList.toggle("is-pseudo-fullscreen", applyPseudo);
     }
     if (document.body) {
-      document.body.classList.toggle("is-pseudo-fullscreen", Boolean(isPseudoFullscreen));
+      document.body.classList.toggle("is-pseudo-fullscreen", applyPseudo);
     }
   }
 
@@ -2834,6 +2910,7 @@
 
   function activatePseudoFullscreen(withToast) {
     isPseudoFullscreen = true;
+    persistFullscreenPreference(true);
     if (preFullscreenHeaderCollapsed === null) {
       preFullscreenHeaderCollapsed = Boolean(headerCollapsed);
     }
@@ -2845,17 +2922,21 @@
   }
 
   function onFullscreenEntered(isFallback) {
+    persistFullscreenPreference(true);
     if (preFullscreenHeaderCollapsed === null) {
       preFullscreenHeaderCollapsed = Boolean(headerCollapsed);
     }
-    if (isFallback) {
-      isPseudoFullscreen = true;
-    }
+    isPseudoFullscreen = Boolean(isFallback);
     setHeaderCollapsed(true, { skipPersist: true });
   }
 
-  function onFullscreenExited() {
+  function onFullscreenExited(opts) {
+    opts = opts || {};
+    unbindGestureFullscreenUpgrade();
     isPseudoFullscreen = false;
+    if (!opts.keepPref) {
+      persistFullscreenPreference(false);
+    }
     if (preFullscreenHeaderCollapsed !== null) {
       var restore = preFullscreenHeaderCollapsed;
       preFullscreenHeaderCollapsed = null;
@@ -2867,9 +2948,11 @@
 
   function handleFullscreenChangeEvent() {
     if (isSystemFullscreenActive()) {
+      unbindGestureFullscreenUpgrade();
       isPseudoFullscreen = false;
       onFullscreenEntered(false);
     } else if (!isPseudoFullscreen) {
+      // 用户通过系统返回手势或 Esc 退出了系统全屏
       onFullscreenExited();
     } else {
       syncHeaderAndFullscreenUI();
@@ -2878,6 +2961,7 @@
 
   async function enterFullscreenMode() {
     if (isAnyFullscreenActive()) return true;
+    unbindGestureFullscreenUpgrade();
     preFullscreenHeaderCollapsed = Boolean(headerCollapsed);
     var target = typeof document !== "undefined" ? document.documentElement : null;
     var reqFn = target && (target.requestFullscreen || target.webkitRequestFullscreen || target.msRequestFullscreen);
@@ -2900,6 +2984,7 @@
   }
 
   async function exitFullscreenMode() {
+    unbindGestureFullscreenUpgrade();
     if (isSystemFullscreenActive() && typeof document !== "undefined") {
       var exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
       if (typeof exitFn === "function") {
@@ -5296,6 +5381,12 @@
       var gameEl = document.getElementById("game-view");
       if (lobbyEl) lobbyEl.style.display = "none";
       if (gameEl) gameEl.style.display = "flex";
+      if (isAnyFullscreenActive()) {
+        if (preFullscreenHeaderCollapsed === null) {
+          preFullscreenHeaderCollapsed = Boolean(headerCollapsed);
+        }
+        setHeaderCollapsed(true, { skipPersist: true });
+      }
       rebuildStreamFromHistory();
       renderQuickChips();
       syncUI();
@@ -5313,9 +5404,6 @@
     if (activeWorldbook) {
       persistAutoSave();
     }
-    if (isAnyFullscreenActive()) {
-      exitFullscreenMode();
-    }
     if (typeof document !== "undefined") {
       var lobbyEl = document.getElementById("lobby-view");
       var gameEl = document.getElementById("game-view");
@@ -5323,6 +5411,7 @@
       if (lobbyEl) lobbyEl.style.display = "flex";
       renderLobby();
       updateApiStatusBadge();
+      syncHeaderAndFullscreenUI();
     }
     return true;
   }
@@ -9850,6 +9939,7 @@
         loadApiConfig();
         applyThemeMode(apiConfig.theme);
         loadHeaderCollapsedPreference();
+        loadFullscreenPreference();
         loadPersonas();
         loadWorldbooks();
         migrateLegacySavesIfNeeded();
@@ -9951,6 +10041,12 @@
       safeStore: safeStore,
       clearMemoryStore: function () {
         Object.keys(memoryFallback).forEach(function (k) { delete memoryFallback[k]; });
+        fullscreenDesired = false;
+        isPseudoFullscreen = false;
+        pendingGestureSystemFs = false;
+        unbindGestureFullscreenUpgrade();
+        headerCollapsed = false;
+        preFullscreenHeaderCollapsed = null;
       },
       createBuiltinWorldbook: createBuiltinWorldbook,
       createDefaultWorldbookTemplate: createDefaultWorldbookTemplate,
@@ -10091,14 +10187,22 @@
       confirmAdultMode: confirmAdultMode,
       cancelAdultMode: cancelAdultMode,
       HEADER_COLLAPSED_STORAGE_KEY: HEADER_COLLAPSED_STORAGE_KEY,
+      FULLSCREEN_PREF_STORAGE_KEY: FULLSCREEN_PREF_STORAGE_KEY,
       loadHeaderCollapsedPreference: loadHeaderCollapsedPreference,
+      loadFullscreenPreference: loadFullscreenPreference,
       setHeaderCollapsed: setHeaderCollapsed,
       toggleHeaderCollapsed: toggleHeaderCollapsed,
       enterFullscreenMode: enterFullscreenMode,
       exitFullscreenMode: exitFullscreenMode,
       toggleFullscreenMode: toggleFullscreenMode,
+      handleFullscreenChangeEvent: handleFullscreenChangeEvent,
+      handleGestureFullscreenUpgrade: handleGestureFullscreenUpgrade,
       isAnyFullscreenActive: isAnyFullscreenActive,
+      isPseudoFullscreenActive: function () { return Boolean(isPseudoFullscreen); },
+      isFullscreenDesired: function () { return Boolean(fullscreenDesired); },
       syncHeaderAndFullscreenUI: syncHeaderAndFullscreenUI,
+      enterWorldbook: enterWorldbook,
+      returnToLobby: returnToLobby,
       syncOocUI: syncOocUI,
       renderStatusStrip: renderStatusStrip,
       setThemeMode: setThemeMode,

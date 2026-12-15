@@ -113,13 +113,13 @@ var app = require("./app.js");
 async function runV180Tests() {
   // 1. 版本与 HTML/CSS 结构检查：全屏按钮、折叠顶栏、紧凑单行建议行动与暗/浅主题渐变
   (function testStructureAndVersion() {
-    assert.strictEqual(app.APP_VERSION, "1.8.0");
+    assert.strictEqual(app.APP_VERSION, "1.8.1");
     var verJson = JSON.parse(fs.readFileSync(path.join(__dirname, "version.json"), "utf8"));
-    assert.strictEqual(verJson.version, "1.8.0");
+    assert.strictEqual(verJson.version, "1.8.1");
 
     var html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-    assert(html.indexOf("style.css?v=1.8.0") !== -1, "应引用 style.css?v=1.8.0");
-    assert(html.indexOf("app.js?v=1.8.0") !== -1, "应引用 app.js?v=1.8.0");
+    assert(html.indexOf("style.css?v=1.8.1") !== -1, "应引用 style.css?v=1.8.1");
+    assert(html.indexOf("app.js?v=1.8.1") !== -1, "应引用 app.js?v=1.8.1");
     assert(html.indexOf('id="fullscreen-toggle-btn"') !== -1, "剧情页顶部应有全屏按钮");
     assert(html.indexOf('id="header-collapse-btn"') !== -1, "剧情页顶部应有折叠按钮");
     assert(html.indexOf('id="header-compact-bar"') !== -1, "剧情页应有折叠后的单行信息栏");
