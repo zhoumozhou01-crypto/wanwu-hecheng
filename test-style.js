@@ -27,7 +27,7 @@ function makeGrokSseResponse(text, signal) {
 async function runStyleTests() {
   // 1. 默认文风为细腻文学，默认篇幅为中，且旧存档正确迁移
   (function testDefaultsAndLengthMigration() {
-    assert.strictEqual(app.APP_VERSION, "1.7.0");
+    assert.strictEqual(app.APP_VERSION, "1.8.0");
 
     var defState = app.createDefaultGameState();
     assert.strictEqual(defState.settings.writingStyle, "literary", "默认文风应为细腻文学");

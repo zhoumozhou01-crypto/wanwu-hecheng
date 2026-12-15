@@ -1,8 +1,9 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.7.0";
+  var APP_VERSION = "1.8.0";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
+  var HEADER_COLLAPSED_STORAGE_KEY = "synth_earth_header_collapsed";
   var RELOAD_GUARD_KEY = "synth_earth_reloaded_for";
   var API_CONFIG_STORAGE_KEY = "synth_earth_api_config";
   var GROK_PASSWORD_STORAGE_KEY = "synth_grok_password";
@@ -1626,6 +1627,12 @@
     var sceneInit = createDefaultScene(book);
     sceneInit.time = formatClockText(initialClock);
     var personaObj = opts.persona ? normalizePersonaObject(opts.persona) : null;
+    if (personaObj && personaObj.name) {
+      var roleField = (book.statFields || []).find(function (f) { return f && f.key === "role"; });
+      if (roleField && roleField.label === "身份") {
+        stats.role = personaObj.name;
+      }
+    }
 
     return {
       worldbookId: book.id,
@@ -1697,6 +1704,59 @@
     "- 玩家输入涉及成人主题时，应正面回应玩家的这一输入，不要回避或转移话题，但仍须遵守上述未成年人与非自愿内容的禁止。"
   ].join("\n");
   var SAFETY_BASELINE_PROMPT_LINE = "- 内容安全底线：任何情况下都不得涉及未成年人或任何看起来未成年的角色的性或暧昧内容，也不得描写非自愿、强迫、胁迫或无法表示同意的性内容。";
+  var DEFAULT_ADULT_EXPLICITNESS = "direct";
+  var ADULT_EXPLICITNESS_LEVELS = ["subtle", "direct", "explicit"];
+  var ADULT_EXPLICITNESS_LABELS = {
+    subtle: "含蓄",
+    direct: "直白",
+    explicit: "露骨（最开放）"
+  };
+  var ADULT_EXPLICITNESS_HINTS = {
+    subtle: "亲密场景以含蓄、留白的文学笔法描写，注重氛围与情感张力。",
+    direct: "保持当前直白成人内容写法，自然、坦诚地描写成年角色间的自愿亲密互动。",
+    explicit: "仅限双方自愿的成年角色：可自由使用直白中文性词汇、下流话及细节化描写，不淡出跳过；严禁未成年人与非自愿内容。"
+  };
+
+  function normalizeAdultExplicitness(val) {
+    var v = String(val || "").trim().toLowerCase();
+    if (v === "subtle" || v === "direct" || v === "explicit") return v;
+    return DEFAULT_ADULT_EXPLICITNESS;
+  }
+
+  function getEffectiveAdultExplicitness(stOverride) {
+    if (stOverride && stOverride.settings && stOverride.settings.adultExplicitness) {
+      return normalizeAdultExplicitness(stOverride.settings.adultExplicitness);
+    }
+    return normalizeAdultExplicitness(apiConfig && apiConfig.adultExplicitness);
+  }
+
+  function buildAdultPromptSection(stOverride) {
+    if (!isAdultModeEnabled(stOverride)) {
+      return SAFETY_BASELINE_PROMPT_LINE;
+    }
+    var level = getEffectiveAdultExplicitness(stOverride);
+    var tierSuffix = "";
+    if (level === "subtle") {
+      tierSuffix = [
+        "【成人内容露骨程度：含蓄】",
+        "- 成年角色之间自愿的亲密场景以含蓄、留白的文学笔法描写，侧重光影、呼吸、微表情、触感与情绪流动，不使用露骨粗俗的性器官与性行为词汇。"
+      ].join("\n");
+    } else if (level === "explicit") {
+      tierSuffix = [
+        "【成人内容露骨程度：露骨（最开放）】",
+        "- 本档位只适用于双方自愿的成年角色；羞辱性下流话和粗暴玩法仅限双方自愿的情境，任何情况下仍严禁涉及未成年人（或看起来未成年的角色）、非自愿/强迫/胁迫/无法表示同意的性内容，以及现实中的真实人物。",
+        "- 在成年角色之间自愿的亲密与性场景中，请叙述者自由使用直白、粗俗的中文性词汇和下流话（dirty talk），包括但不限于「骚逼」「骚穴」「大奶子」「母狗」等露骨称呼与脏话；对身体部位、插入与抽插动作、体液交换与感官反应做具体、细节化、画面感强的描写。",
+        "- 不要用委婉语替代，不要淡出（不要 fade to black），不要跳过关键过程，也不要因为露骨而回避或转移话题；角色之间自愿的粗暴玩法和羞辱性下流话亦可如实描写。",
+        "- 非亲密日常或战斗场景仍按当前选定的文风正常叙述。"
+      ].join("\n");
+    } else {
+      tierSuffix = [
+        "【成人内容露骨程度：直白】",
+        "- 保持现有成人内容写法，在符合人物性格与剧情逻辑的前提下，可以直接、坦诚地描写成年角色之间自愿的亲密与性内容。"
+      ].join("\n");
+    }
+    return ADULT_CONTENT_PROMPT_BLOCK + "\n" + tierSuffix;
+  }
 
   function createDefaultApiConfig() {
     return {
@@ -1714,7 +1774,8 @@
       customModel: "",
       grokModel: DEFAULT_GROK_MODEL,
       grokFirstByteTimeoutSec: DEFAULT_GROK_FIRST_BYTE_TIMEOUT_SEC,
-      adultMode: false
+      adultMode: false,
+      adultExplicitness: DEFAULT_ADULT_EXPLICITNESS
     };
   }
 
@@ -2508,6 +2569,7 @@
           apiConfig.grokModel = String(apiConfig.grokModel || DEFAULT_GROK_MODEL).trim() || DEFAULT_GROK_MODEL;
           apiConfig.grokFirstByteTimeoutSec = normalizeGrokFirstByteTimeoutSec(apiConfig.grokFirstByteTimeoutSec);
           apiConfig.adultMode = Boolean(parsed.adultMode);
+          apiConfig.adultExplicitness = normalizeAdultExplicitness(parsed.adultExplicitness);
           apiConfig.theme = parsed.theme === "light" ? "light" : "dark";
 
           var explicitlyChoseGemini = Boolean(parsed.providerChosen) && (parsed.providerMode === "gemini" || parsed.providerMode === "openai");
@@ -2647,6 +2709,16 @@
     strip.innerHTML = "";
     var book = activeWorldbook || createBuiltinWorldbook();
     var fields = Array.isArray(book.statFields) ? book.statFields : [];
+    var personaName = (gameState && gameState.persona && gameState.persona.name) ? String(gameState.persona.name).trim() : "";
+    var hasIdentityField = fields.some(function (f) { return f && f.label === "身份"; });
+
+    if (personaName && !hasIdentityField) {
+      var personaPill = document.createElement("span");
+      personaPill.className = "stat-pill stat-pill-persona";
+      personaPill.innerHTML = "身份 <b>" + escapeHtml(personaName) + "</b>";
+      strip.appendChild(personaPill);
+    }
+
     fields.forEach(function (f) {
       if (!f || !f.key) return;
       var val = gameState.stats && gameState.stats[f.key] !== undefined ? gameState.stats[f.key] : f.initialValue;
@@ -2666,12 +2738,188 @@
         }
       } else {
         displayVal = String(val != null ? val : "");
+        if (personaName && f.label === "身份" && (!displayVal || displayVal === String(f.initialValue || ""))) {
+          displayVal = personaName;
+        }
       }
       var pill = document.createElement("span");
       pill.className = "stat-pill";
       pill.innerHTML = escapeHtml(f.label) + " <b>" + escapeHtml(displayVal) + "</b>";
       strip.appendChild(pill);
     });
+  }
+
+  // ========== 剧情页顶栏折叠与全屏（含页面内伪全屏兜底） ==========
+  var headerCollapsed = false;
+  var preFullscreenHeaderCollapsed = null;
+  var isPseudoFullscreen = false;
+
+  function loadHeaderCollapsedPreference() {
+    var saved = safeStore.get(HEADER_COLLAPSED_STORAGE_KEY);
+    headerCollapsed = saved === "1" || saved === "true";
+    return headerCollapsed;
+  }
+
+  function isSystemFullscreenActive() {
+    if (typeof document === "undefined") return false;
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
+  }
+
+  function isAnyFullscreenActive() {
+    return Boolean(isPseudoFullscreen || isSystemFullscreenActive());
+  }
+
+  function syncHeaderAndFullscreenUI() {
+    if (typeof document === "undefined") return;
+    var headerEl = document.getElementById("game-header");
+    var compactTextEl = document.getElementById("header-compact-text");
+    var collapseBtn = document.getElementById("header-collapse-btn");
+    var expandBtn = document.getElementById("header-expand-btn");
+    var fsBtn = document.getElementById("fullscreen-toggle-btn");
+    var fsCompactBtn = document.getElementById("fullscreen-compact-btn");
+
+    var activeFs = isAnyFullscreenActive();
+    var effectiveCollapsed = Boolean(headerCollapsed);
+
+    if (headerEl) {
+      headerEl.classList.toggle("is-collapsed", effectiveCollapsed);
+    }
+    if (compactTextEl) {
+      var bookName = (activeWorldbook && activeWorldbook.name) ? activeWorldbook.name : "万物合成";
+      var clockStr = gameState && gameState.clock ? formatClockDisplay(gameState.clock) : "";
+      var locStr = (gameState && gameState.location) ? gameState.location : "";
+      compactTextEl.textContent = [bookName, clockStr, locStr].filter(Boolean).join(" · ");
+    }
+    if (collapseBtn) {
+      collapseBtn.setAttribute("aria-expanded", effectiveCollapsed ? "false" : "true");
+    }
+    if (expandBtn) {
+      expandBtn.setAttribute("aria-expanded", effectiveCollapsed ? "false" : "true");
+    }
+
+    [fsBtn, fsCompactBtn].forEach(function (btn) {
+      if (!btn) return;
+      btn.classList.toggle("active", activeFs);
+      btn.setAttribute("aria-pressed", activeFs ? "true" : "false");
+      btn.setAttribute("aria-label", activeFs ? "退出全屏" : "进入全屏");
+      btn.title = activeFs ? "退出全屏" : "进入全屏";
+      if (btn.id === "fullscreen-toggle-btn") {
+        btn.textContent = activeFs ? "⛶ 退出" : "⛶";
+      } else {
+        btn.textContent = "⛶";
+      }
+    });
+
+    if (document.documentElement) {
+      document.documentElement.classList.toggle("is-pseudo-fullscreen", Boolean(isPseudoFullscreen));
+    }
+    if (document.body) {
+      document.body.classList.toggle("is-pseudo-fullscreen", Boolean(isPseudoFullscreen));
+    }
+  }
+
+  function setHeaderCollapsed(collapsed, opts) {
+    opts = opts || {};
+    headerCollapsed = Boolean(collapsed);
+    if (!opts.skipPersist) {
+      safeStore.set(HEADER_COLLAPSED_STORAGE_KEY, headerCollapsed ? "1" : "0");
+    }
+    syncHeaderAndFullscreenUI();
+    return headerCollapsed;
+  }
+
+  function toggleHeaderCollapsed() {
+    return setHeaderCollapsed(!headerCollapsed);
+  }
+
+  function activatePseudoFullscreen(withToast) {
+    isPseudoFullscreen = true;
+    if (preFullscreenHeaderCollapsed === null) {
+      preFullscreenHeaderCollapsed = Boolean(headerCollapsed);
+    }
+    setHeaderCollapsed(true, { skipPersist: true });
+    if (withToast !== false) {
+      showToast("当前浏览器不支持系统全屏，已切换为页面内全屏");
+    }
+    return true;
+  }
+
+  function onFullscreenEntered(isFallback) {
+    if (preFullscreenHeaderCollapsed === null) {
+      preFullscreenHeaderCollapsed = Boolean(headerCollapsed);
+    }
+    if (isFallback) {
+      isPseudoFullscreen = true;
+    }
+    setHeaderCollapsed(true, { skipPersist: true });
+  }
+
+  function onFullscreenExited() {
+    isPseudoFullscreen = false;
+    if (preFullscreenHeaderCollapsed !== null) {
+      var restore = preFullscreenHeaderCollapsed;
+      preFullscreenHeaderCollapsed = null;
+      setHeaderCollapsed(restore, { skipPersist: true });
+    } else {
+      syncHeaderAndFullscreenUI();
+    }
+  }
+
+  function handleFullscreenChangeEvent() {
+    if (isSystemFullscreenActive()) {
+      isPseudoFullscreen = false;
+      onFullscreenEntered(false);
+    } else if (!isPseudoFullscreen) {
+      onFullscreenExited();
+    } else {
+      syncHeaderAndFullscreenUI();
+    }
+  }
+
+  async function enterFullscreenMode() {
+    if (isAnyFullscreenActive()) return true;
+    preFullscreenHeaderCollapsed = Boolean(headerCollapsed);
+    var target = typeof document !== "undefined" ? document.documentElement : null;
+    var reqFn = target && (target.requestFullscreen || target.webkitRequestFullscreen || target.msRequestFullscreen);
+    if (typeof reqFn !== "function") {
+      return activatePseudoFullscreen(true);
+    }
+    try {
+      var ret = reqFn.call(target);
+      if (ret && typeof ret.then === "function") {
+        await ret;
+      }
+      if (typeof document !== "undefined" && !isSystemFullscreenActive() && !target.requestFullscreen && !target.webkitRequestFullscreen && !target.msRequestFullscreen) {
+        return activatePseudoFullscreen(true);
+      }
+      onFullscreenEntered(false);
+      return true;
+    } catch (e) {
+      return activatePseudoFullscreen(true);
+    }
+  }
+
+  async function exitFullscreenMode() {
+    if (isSystemFullscreenActive() && typeof document !== "undefined") {
+      var exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+      if (typeof exitFn === "function") {
+        try {
+          var ret = exitFn.call(document);
+          if (ret && typeof ret.then === "function") {
+            await ret;
+          }
+        } catch (e) {}
+      }
+    }
+    onFullscreenExited();
+    return false;
+  }
+
+  function toggleFullscreenMode() {
+    if (isAnyFullscreenActive()) {
+      return exitFullscreenMode();
+    }
+    return enterFullscreenMode();
   }
 
   function renderQuickChips() {
@@ -2720,8 +2968,8 @@
         inp.placeholder = "场外指令，不算剧中行动";
       } else {
         inp.placeholder = isSynthesisEnabledForWorldbook(activeWorldbook)
-          ? "输入你的行动或指定任意物品进行合成..."
-          : "输入你想做的事、对话或行动指令...";
+          ? "输入行动或指定物品合成…"
+          : "输入行动或对话…";
       }
     }
   }
@@ -2981,6 +3229,7 @@
     syncOocUI();
     renderQuickChips();
     renderStatusStrip();
+    syncHeaderAndFullscreenUI();
     renderDrawer();
     renderMemoryList();
     renderWorldSimPanel();
@@ -3216,6 +3465,27 @@
       tagEl.textContent = enabled ? "已开启" : "已关闭";
       tagEl.classList.toggle("on", enabled);
     }
+    var panelEl = document.getElementById("adult-explicitness-panel");
+    if (panelEl) {
+      panelEl.style.display = enabled ? "block" : "none";
+    }
+    var level = getEffectiveAdultExplicitness();
+    ADULT_EXPLICITNESS_LEVELS.forEach(function (lv) {
+      var btn = document.getElementById("adult-level-" + lv + "-btn");
+      if (btn) btn.classList.toggle("active", level === lv);
+    });
+    var hintEl = document.getElementById("adult-explicitness-hint");
+    if (hintEl) {
+      hintEl.textContent = ADULT_EXPLICITNESS_HINTS[level] || "";
+    }
+  }
+
+  function setAdultExplicitness(level) {
+    var normalized = normalizeAdultExplicitness(level);
+    apiConfig.adultExplicitness = normalized;
+    persistApiConfig();
+    syncAdultModeUI();
+    showToast("成人内容露骨程度已设为：" + (ADULT_EXPLICITNESS_LABELS[normalized] || "直白"));
   }
 
   function onAdultModeToggleChange(checked) {
@@ -3247,6 +3517,7 @@
   function confirmAdultMode() {
     pendingAdultConfirm = false;
     apiConfig.adultMode = true;
+    apiConfig.adultExplicitness = normalizeAdultExplicitness(apiConfig.adultExplicitness);
     persistApiConfig();
     if (typeof document !== "undefined") {
       closeOverlay("adult-confirm-overlay");
@@ -5041,6 +5312,9 @@
     }
     if (activeWorldbook) {
       persistAutoSave();
+    }
+    if (isAnyFullscreenActive()) {
+      exitFullscreenMode();
     }
     if (typeof document !== "undefined") {
       var lobbyEl = document.getElementById("lobby-view");
@@ -7640,7 +7914,7 @@
         "4. 不替玩家做决定、不让玩家做没说过的动作、不替玩家说话。\n" +
         "5. 保持时间、地点、在场人物、物品位置连续。\n" +
         "6. 玩家输入若是对叙事者的指示（如「跳过这段」「换个场景」「OOC:…」），按指示调整。",
-      isAdultModeEnabled(st) ? ADULT_CONTENT_PROMPT_BLOCK : SAFETY_BASELINE_PROMPT_LINE,
+      buildAdultPromptSection(st),
       "推演风格：" + (engineModifiers[(st.settings && st.settings.engine) || "pro"] || engineModifiers.pro),
       "当前状态：时间=" + clockText + "，地点=" + st.location + (statLines ? ("，" + statLines) : "") + "。",
       (synthEnabled ? "当前背包：" : "当前随身物品：") + invLines,
@@ -8832,7 +9106,7 @@
         "3. 绝不跳出角色做旁白、主持人总结、元评论或拒绝说明。\n" +
         "4. 私聊不推进主线剧情、不改变时间、地点、背包或任务，不要输出 [STATE] 或 [SYNTHESIS]。\n" +
         "5. 若本次对话明显触动了你对主角的好感，可在回复最末尾另起一行附上 [好感: +1] 到 [好感: +3] 或 [好感: -1] 到 [好感: -3]（仅限 -3 到 +3 的整数；无明显波动时不要附加该标记）。",
-      isAdultModeEnabled(st) ? ADULT_CONTENT_PROMPT_BLOCK : SAFETY_BASELINE_PROMPT_LINE
+      buildAdultPromptSection(st)
     ];
 
     return parts.filter(Boolean).join("\n\n");
@@ -9540,6 +9814,9 @@
     window.onAdultModeToggleChange = onAdultModeToggleChange;
     window.confirmAdultMode = confirmAdultMode;
     window.cancelAdultMode = cancelAdultMode;
+    window.setAdultExplicitness = setAdultExplicitness;
+    window.toggleHeaderCollapsed = toggleHeaderCollapsed;
+    window.toggleFullscreenMode = toggleFullscreenMode;
     window.switchMemTab = switchMemTab;
     window.toggleOocMode = toggleOocMode;
     window.openWorldSimPanel = openWorldSimPanel;
@@ -9572,9 +9849,13 @@
       try {
         loadApiConfig();
         applyThemeMode(apiConfig.theme);
+        loadHeaderCollapsedPreference();
         loadPersonas();
         loadWorldbooks();
         migrateLegacySavesIfNeeded();
+        document.addEventListener("fullscreenchange", handleFullscreenChangeEvent);
+        document.addEventListener("webkitfullscreenchange", handleFullscreenChangeEvent);
+        document.addEventListener("msfullscreenchange", handleFullscreenChangeEvent);
         activeWorldbook = worldbooks[0] || createBuiltinWorldbook();
         gameState = createDefaultGameState(activeWorldbook);
 
@@ -9762,6 +10043,7 @@
           : parseFallbackChain(DEFAULT_FALLBACK_CHAIN);
         apiConfig.grokFirstByteTimeoutSec = normalizeGrokFirstByteTimeoutSec(apiConfig.grokFirstByteTimeoutSec);
         apiConfig.adultMode = Boolean(nextCfg.adultMode);
+        apiConfig.adultExplicitness = normalizeAdultExplicitness(nextCfg.adultExplicitness);
         return apiConfig;
       },
       getSessionActualModel: function () { return sessionActualModel; },
@@ -9799,10 +10081,26 @@
       ADULT_CONFIRM_MESSAGE: ADULT_CONFIRM_MESSAGE,
       ADULT_CONTENT_PROMPT_BLOCK: ADULT_CONTENT_PROMPT_BLOCK,
       SAFETY_BASELINE_PROMPT_LINE: SAFETY_BASELINE_PROMPT_LINE,
+      DEFAULT_ADULT_EXPLICITNESS: DEFAULT_ADULT_EXPLICITNESS,
+      normalizeAdultExplicitness: normalizeAdultExplicitness,
+      getEffectiveAdultExplicitness: getEffectiveAdultExplicitness,
+      buildAdultPromptSection: buildAdultPromptSection,
+      setAdultExplicitness: setAdultExplicitness,
       isAdultModeEnabled: isAdultModeEnabled,
       onAdultModeToggleChange: onAdultModeToggleChange,
       confirmAdultMode: confirmAdultMode,
       cancelAdultMode: cancelAdultMode,
+      HEADER_COLLAPSED_STORAGE_KEY: HEADER_COLLAPSED_STORAGE_KEY,
+      loadHeaderCollapsedPreference: loadHeaderCollapsedPreference,
+      setHeaderCollapsed: setHeaderCollapsed,
+      toggleHeaderCollapsed: toggleHeaderCollapsed,
+      enterFullscreenMode: enterFullscreenMode,
+      exitFullscreenMode: exitFullscreenMode,
+      toggleFullscreenMode: toggleFullscreenMode,
+      isAnyFullscreenActive: isAnyFullscreenActive,
+      syncHeaderAndFullscreenUI: syncHeaderAndFullscreenUI,
+      syncOocUI: syncOocUI,
+      renderStatusStrip: renderStatusStrip,
       setThemeMode: setThemeMode,
       applyThemeMode: applyThemeMode,
       isAdultConfirmPending: function () { return pendingAdultConfirm; },

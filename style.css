@@ -189,12 +189,93 @@ header {
   padding-top: env(safe-area-inset-top);
 }
 
+.compact-head-btn {
+  min-width: 38px;
+  min-height: 40px;
+  padding: 6px 8px;
+  font-size: 14px;
+}
+
+.icon-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.header-compact-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  min-height: 44px;
+}
+
+.header-compact-info {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  text-align: left;
+  padding: 6px 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-compact-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.header-collapsible-body {
+  overflow: hidden;
+  max-height: 420px;
+  opacity: 1;
+  transition: max-height 0.24s ease, opacity 0.2s ease;
+}
+
+#game-header.is-collapsed .top-bar {
+  display: none;
+}
+
+#game-header.is-collapsed .header-compact-bar {
+  display: flex;
+}
+
+#game-header.is-collapsed .header-collapsible-body {
+  max-height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+html.is-pseudo-fullscreen,
+body.is-pseudo-fullscreen {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+body.is-pseudo-fullscreen #game-view {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  width: 100%;
+  height: 100dvh;
+  background: var(--bg-page);
+}
+
 .top-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
-  gap: 8px;
+  padding: 8px 10px;
+  gap: 6px;
 }
 
 .left-actions,
@@ -494,6 +575,26 @@ footer {
   padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
 }
 
+.quick-chips-wrap {
+  position: relative;
+  margin-bottom: 6px;
+}
+
+.quick-chips-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 2px;
+  width: 28px;
+  pointer-events: none;
+  background: linear-gradient(to left, var(--bg-panel), rgba(14, 17, 22, 0));
+}
+
+body.theme-light .quick-chips-wrap::after {
+  background: linear-gradient(to left, var(--bg-panel), rgba(250, 247, 240, 0));
+}
+
 .quick-chips {
   display: flex;
   flex-wrap: wrap;
@@ -502,6 +603,27 @@ footer {
   max-height: 118px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+.quick-chips.quick-chips-scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-height: none;
+  padding: 0 26px 2px 0;
+  scrollbar-width: none;
+}
+
+.quick-chips.quick-chips-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.quick-chips.quick-chips-scroll .chip-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  max-width: none;
+  min-height: 36px;
+  padding: 6px 12px;
 }
 
 .chip-btn {
@@ -607,6 +729,9 @@ footer {
 #action-input::placeholder {
   color: var(--text-sub);
   opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #action-input:focus {
@@ -2405,5 +2530,19 @@ html[data-theme="light"] .switch-slider {
   .npc-chat-sheet {
     height: min(84vh, 720px);
     border-radius: 18px;
+  }
+}
+
+.adult-explicitness-panel {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-collapsible-body {
+    transition: none;
   }
 }

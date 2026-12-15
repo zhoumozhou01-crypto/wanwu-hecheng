@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0E1116">
   <title>万物合成 · 世界书库</title>
-  <link rel="stylesheet" href="style.css?v=1.7.0">
+  <link rel="stylesheet" href="style.css?v=1.8.0">
 </head>
 
 <body>
@@ -64,7 +64,7 @@
       <div id="worldbook-list" class="wb-grid"></div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.7.0</span>
+        <span id="lobby-version-label">当前版本 v1.8.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </div>
@@ -72,9 +72,21 @@
 
   <!-- 游戏主视图 -->
   <section id="game-view" class="app-view" style="display:none;">
-    <!-- 顶部导航与状态栏 -->
-    <header>
-      <div class="top-bar">
+    <!-- 顶部导航与状态栏（支持折叠与全屏） -->
+    <header id="game-header">
+      <div id="header-compact-bar" class="header-compact-bar">
+        <button type="button" class="header-compact-info" onclick="toggleHeaderCollapsed()" aria-label="展开顶部栏">
+          <span id="header-compact-text">现代地球：终极万物合成 · 第1天 · 清晨</span>
+        </button>
+        <div class="header-compact-actions">
+          <button id="fullscreen-compact-btn" class="icon-btn compact-head-btn" type="button"
+            onclick="toggleFullscreenMode()" aria-label="进入全屏" title="全屏">⛶</button>
+          <button id="header-expand-btn" class="icon-btn compact-head-btn" type="button"
+            onclick="toggleHeaderCollapsed()" aria-label="展开顶部栏" title="展开顶部">⌄</button>
+        </div>
+      </div>
+
+      <div id="header-top-full" class="top-bar">
         <div class="left-actions">
           <button class="icon-btn" type="button" onclick="returnToLobby()" aria-label="返回大厅">← 大厅</button>
           <button class="icon-btn" type="button" onclick="openOverlay('drawer-overlay')" aria-label="控制台">
@@ -89,17 +101,24 @@
           <div class="sub" id="header-sub">第1天 · 清晨 🌅 · 东京·台东区·浅草桥</div>
         </div>
         <div class="top-actions">
-          <button class="icon-btn" type="button" onclick="openOverlay('model-overlay')">⚙️ 设置</button>
+          <button id="fullscreen-toggle-btn" class="icon-btn compact-head-btn" type="button"
+            onclick="toggleFullscreenMode()" aria-label="进入全屏" title="全屏">⛶</button>
+          <button class="icon-btn compact-head-btn" type="button" onclick="openOverlay('model-overlay')"
+            aria-label="设置" title="设置">⚙️</button>
+          <button id="header-collapse-btn" class="icon-btn compact-head-btn" type="button"
+            onclick="toggleHeaderCollapsed()" aria-label="收起顶部栏" title="收起顶部">⌃</button>
         </div>
       </div>
-      <div class="header-panel-tabs" role="navigation" aria-label="世界面板">
-        <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('npcs')">👥 角色<span id="header-npc-count"></span></button>
-        <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('quests')">📋 任务<span id="header-quest-count"></span></button>
-        <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('map')">🗺️ 地图</button>
-        <button class="panel-tab-btn" type="button" onclick="openOverlay('memory-overlay')">🧠 记忆</button>
+      <div id="header-collapsible-body" class="header-collapsible-body">
+        <div class="header-panel-tabs" role="navigation" aria-label="世界面板">
+          <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('npcs')">👥 角色<span id="header-npc-count"></span></button>
+          <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('quests')">📋 任务<span id="header-quest-count"></span></button>
+          <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('map')">🗺️ 地图</button>
+          <button class="panel-tab-btn" type="button" onclick="openOverlay('memory-overlay')">🧠 记忆</button>
+        </div>
+        <div id="status-strip" class="status-strip"></div>
+        <div id="active-model-bar" class="active-model-bar">当前实际使用：Grok 订阅 · grok-4.7</div>
       </div>
-      <div id="status-strip" class="status-strip"></div>
-      <div id="active-model-bar" class="active-model-bar">当前实际使用：Grok 订阅 · grok-4.7</div>
     </header>
 
     <!-- 主剧情流 -->
@@ -107,11 +126,13 @@
 
     <!-- 底部行动输入区 -->
     <footer>
-      <div id="quick-chips" class="quick-chips"></div>
+      <div id="quick-chips-wrap" class="quick-chips-wrap">
+        <div id="quick-chips" class="quick-chips quick-chips-scroll"></div>
+      </div>
       <div class="input-row">
         <button id="ooc-toggle-btn" type="button" class="ooc-toggle-btn" aria-pressed="false"
           onclick="toggleOocMode()" title="切换场外指令模式">OOC</button>
-        <textarea id="action-input" rows="1" placeholder="输入你的行动或指定任意物品进行合成..."></textarea>
+        <textarea id="action-input" rows="1" placeholder="输入行动或指定物品合成…"></textarea>
         <button id="send-btn" type="button" onclick="handleSend()">发送</button>
       </div>
     </footer>
@@ -167,7 +188,7 @@
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.7.0</span>
+        <span id="drawer-version-label">当前版本 v1.8.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </aside>
@@ -556,6 +577,15 @@
             <span class="switch-slider" aria-hidden="true"></span>
           </span>
         </label>
+        <div id="adult-explicitness-panel" class="adult-explicitness-panel" style="display:none;">
+          <div class="section-label" style="margin-top:8px;">露骨程度</div>
+          <div class="seg-row">
+            <button class="seg-btn" type="button" id="adult-level-subtle-btn" onclick="setAdultExplicitness('subtle')">含蓄</button>
+            <button class="seg-btn active" type="button" id="adult-level-direct-btn" onclick="setAdultExplicitness('direct')">直白</button>
+            <button class="seg-btn" type="button" id="adult-level-explicit-btn" onclick="setAdultExplicitness('explicit')">露骨（最开放）</button>
+          </div>
+          <div id="adult-explicitness-hint" class="helper-text" style="margin-top:6px;"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -802,7 +832,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.7.0"></script>
+  <script src="app.js?v=1.8.0"></script>
 </body>
 
 </html>
