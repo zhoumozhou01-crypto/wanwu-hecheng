@@ -44,6 +44,11 @@
 
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-serif: "Noto Serif SC", "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--wanwu-safe-top, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--wanwu-safe-right, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--wanwu-safe-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--wanwu-safe-left, 0px));
 }
 
 /* ==================== 宣纸（可选浅色主题） ==================== */
@@ -123,7 +128,7 @@ body {
 #update-banner,
 #error-banner {
   display: none;
-  padding: 10px 12px;
+  padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right)) 10px calc(12px + var(--safe-left));
   font-size: 13px;
   align-items: center;
   justify-content: space-between;
@@ -186,7 +191,15 @@ header {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-color);
-  padding-top: env(safe-area-inset-top);
+  padding-top: var(--safe-top);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+html.is-android-app #lobby-fullscreen-btn,
+html.is-android-app #fullscreen-toggle-btn,
+html.is-android-app #fullscreen-compact-btn {
+  display: none !important;
 }
 
 .compact-head-btn {
@@ -445,7 +458,7 @@ main {
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-  padding: 16px 14px 28px;
+  padding: 16px calc(14px + var(--safe-right)) 28px calc(14px + var(--safe-left));
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -589,7 +602,7 @@ footer {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid var(--border-color);
-  padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+  padding: 8px calc(12px + var(--safe-right)) calc(10px + var(--safe-bottom)) calc(12px + var(--safe-left));
 }
 
 .quick-chips-wrap {
@@ -806,7 +819,7 @@ body.theme-light .quick-chips-wrap::after {
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   box-shadow: var(--shadow-float);
-  padding: calc(16px + env(safe-area-inset-top)) 14px calc(32px + env(safe-area-inset-bottom));
+  padding: calc(16px + var(--safe-top)) calc(14px + var(--safe-right)) calc(32px + var(--safe-bottom)) calc(14px + var(--safe-left));
 }
 
 .modal-sheet {
@@ -863,7 +876,7 @@ body.theme-light .quick-chips-wrap::after {
 }
 
 .modal-body {
-  padding: 14px 16px calc(36px + env(safe-area-inset-bottom));
+  padding: 14px calc(16px + var(--safe-right)) calc(36px + var(--safe-bottom)) calc(16px + var(--safe-left));
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
@@ -1357,7 +1370,7 @@ body.theme-light .quick-chips-wrap::after {
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-  padding: 12px 12px calc(30px + env(safe-area-inset-bottom));
+  padding: 12px calc(12px + var(--safe-right)) calc(30px + var(--safe-bottom)) calc(12px + var(--safe-left));
 }
 
 .lobby-toolbar {
@@ -2484,6 +2497,9 @@ html[data-theme="light"] .switch-slider {
 
 .npc-chat-head {
   flex-shrink: 0;
+  padding-top: calc(12px + var(--safe-top));
+  padding-left: calc(14px + var(--safe-left));
+  padding-right: calc(14px + var(--safe-right));
 }
 
 .npc-chat-messages {
@@ -2567,7 +2583,7 @@ html[data-theme="light"] .switch-slider {
   display: flex;
   gap: 8px;
   align-items: flex-end;
-  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  padding: 10px calc(12px + var(--safe-right)) calc(10px + var(--safe-bottom)) calc(12px + var(--safe-left));
   border-top: 1px solid var(--border-color);
   background: var(--bg-panel);
 }

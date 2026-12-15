@@ -2750,6 +2750,69 @@
     });
   }
 
+  // ========== 安卓 APK 外壳环境识别、安全全屏屏蔽与硬件返回键处理 ==========
+  var OVERLAY_BACK_ORDER = [
+    "npc-chat-overlay",
+    "saves-overlay",
+    "new-game-persona-overlay",
+    "persona-overlay",
+    "memory-overlay",
+    "sim-overlay",
+    "adult-confirm-overlay",
+    "wb-action-overlay",
+    "model-overlay",
+    "wb-import-overlay",
+    "worldbook-editor-overlay",
+    "drawer-overlay"
+  ];
+
+  function isAndroidAppEnv() {
+    if (typeof navigator === "undefined" || typeof navigator.userAgent !== "string") return false;
+    return navigator.userAgent.indexOf("WanwuHechengApp") !== -1;
+  }
+
+  function applyAndroidAppClass() {
+    if (typeof document === "undefined" || !document.documentElement || !document.documentElement.classList) return false;
+    var inApp = isAndroidAppEnv();
+    document.documentElement.classList.toggle("is-android-app", inApp);
+    return inApp;
+  }
+
+  applyAndroidAppClass();
+
+  function wanwuHandleBack() {
+    if (typeof document !== "undefined") {
+      for (var i = 0; i < OVERLAY_BACK_ORDER.length; i++) {
+        var ovId = OVERLAY_BACK_ORDER[i];
+        var ovEl = document.getElementById(ovId);
+        if (ovEl && ovEl.classList && ovEl.classList.contains("open")) {
+          if (ovId === "adult-confirm-overlay") {
+            cancelAdultMode();
+          } else {
+            closeOverlay(ovId);
+          }
+          return true;
+        }
+      }
+      var anyOpen = typeof document.querySelectorAll === "function"
+        ? document.querySelectorAll(".overlay.open")
+        : [];
+      if (anyOpen && anyOpen.length > 0) {
+        var lastOv = anyOpen[anyOpen.length - 1];
+        if (lastOv && lastOv.id) {
+          closeOverlay(lastOv.id);
+          return true;
+        }
+      }
+      var gameEl = document.getElementById("game-view");
+      if (gameEl && (!gameEl.style || gameEl.style.display !== "none")) {
+        returnToLobby();
+        return true;
+      }
+    }
+    return false;
+  }
+
   // ========== 全局全屏（含页面内伪全屏兜底与偏好记忆）与剧情页顶栏折叠 ==========
   var headerCollapsed = false;
   var preFullscreenHeaderCollapsed = null;
@@ -2825,6 +2888,14 @@
   }
 
   function loadFullscreenPreference() {
+    if (isAndroidAppEnv()) {
+      applyAndroidAppClass();
+      fullscreenDesired = false;
+      isPseudoFullscreen = false;
+      unbindGestureFullscreenUpgrade();
+      syncHeaderAndFullscreenUI();
+      return false;
+    }
     var saved = safeStore.get(FULLSCREEN_PREF_STORAGE_KEY);
     var want = saved === "1" || saved === "true";
     fullscreenDesired = want;
@@ -2853,7 +2924,7 @@
     var fsCompactBtn = document.getElementById("fullscreen-compact-btn");
     var lobbyFsBtn = document.getElementById("lobby-fullscreen-btn");
 
-    var activeFs = isAnyFullscreenActive();
+    var activeFs = !isAndroidAppEnv() && isAnyFullscreenActive();
     var effectiveCollapsed = Boolean(headerCollapsed);
 
     if (headerEl) {
@@ -2872,8 +2943,14 @@
       expandBtn.setAttribute("aria-expanded", effectiveCollapsed ? "false" : "true");
     }
 
+    var inAndroidApp = applyAndroidAppClass();
     [lobbyFsBtn, fsBtn, fsCompactBtn].forEach(function (btn) {
       if (!btn) return;
+      if (inAndroidApp) {
+        btn.style.display = "none";
+      } else if (btn.style && btn.style.display === "none") {
+        btn.style.display = "";
+      }
       btn.classList.toggle("active", activeFs);
       btn.setAttribute("aria-pressed", activeFs ? "true" : "false");
       btn.setAttribute("aria-label", activeFs ? "退出全屏" : "进入全屏");
@@ -2885,7 +2962,7 @@
       }
     });
 
-    var applyPseudo = Boolean(isPseudoFullscreen || (fullscreenDesired && !isSystemFullscreenActive()));
+    var applyPseudo = !inAndroidApp && Boolean(isPseudoFullscreen || (fullscreenDesired && !isSystemFullscreenActive()));
     if (document.documentElement) {
       document.documentElement.classList.toggle("is-pseudo-fullscreen", applyPseudo);
     }
@@ -2960,6 +3037,7 @@
   }
 
   async function enterFullscreenMode() {
+    if (isAndroidAppEnv()) return false;
     if (isAnyFullscreenActive()) return true;
     unbindGestureFullscreenUpgrade();
     preFullscreenHeaderCollapsed = Boolean(headerCollapsed);
@@ -2984,6 +3062,7 @@
   }
 
   async function exitFullscreenMode() {
+    if (isAndroidAppEnv()) return false;
     unbindGestureFullscreenUpgrade();
     if (isSystemFullscreenActive() && typeof document !== "undefined") {
       var exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
@@ -3001,6 +3080,7 @@
   }
 
   function toggleFullscreenMode() {
+    if (isAndroidAppEnv()) return false;
     if (isAnyFullscreenActive()) {
       return exitFullscreenMode();
     }
@@ -5497,7 +5577,7 @@
       var gameEl = document.getElementById("game-view");
       if (lobbyEl) lobbyEl.style.display = "none";
       if (gameEl) gameEl.style.display = "flex";
-      if (isAnyFullscreenActive()) {
+      if (!isAndroidAppEnv() && isAnyFullscreenActive()) {
         if (preFullscreenHeaderCollapsed === null) {
           preFullscreenHeaderCollapsed = Boolean(headerCollapsed);
         }
@@ -10099,6 +10179,7 @@
     window.setAdultExplicitness = setAdultExplicitness;
     window.toggleHeaderCollapsed = toggleHeaderCollapsed;
     window.toggleFullscreenMode = toggleFullscreenMode;
+    window.wanwuHandleBack = wanwuHandleBack;
     window.switchMemTab = switchMemTab;
     window.toggleOocMode = toggleOocMode;
     window.openWorldSimPanel = openWorldSimPanel;
@@ -10129,6 +10210,7 @@
   if (typeof document !== "undefined") {
     document.addEventListener("DOMContentLoaded", function () {
       try {
+        applyAndroidAppClass();
         loadApiConfig();
         applyThemeMode(apiConfig.theme);
         loadHeaderCollapsedPreference();
@@ -10395,6 +10477,9 @@
       isPseudoFullscreenActive: function () { return Boolean(isPseudoFullscreen); },
       isFullscreenDesired: function () { return Boolean(fullscreenDesired); },
       syncHeaderAndFullscreenUI: syncHeaderAndFullscreenUI,
+      isAndroidAppEnv: isAndroidAppEnv,
+      applyAndroidAppClass: applyAndroidAppClass,
+      wanwuHandleBack: wanwuHandleBack,
       enterWorldbook: enterWorldbook,
       returnToLobby: returnToLobby,
       syncOocUI: syncOocUI,
