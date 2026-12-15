@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0E1116">
   <title>万物合成 · 世界书库</title>
-  <link rel="stylesheet" href="style.css?v=1.5.0">
+  <link rel="stylesheet" href="style.css?v=1.6.0">
 </head>
 
 <body>
@@ -63,7 +63,7 @@
       <div id="worldbook-list" class="wb-grid"></div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.5.0</span>
+        <span id="lobby-version-label">当前版本 v1.6.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </div>
@@ -75,25 +75,30 @@
     <header>
       <div class="top-bar">
         <div class="left-actions">
-          <button class="icon-btn" type="button" onclick="returnToLobby()" aria-label="返回大厅">← 返回大厅</button>
+          <button class="icon-btn" type="button" onclick="returnToLobby()" aria-label="返回大厅">← 大厅</button>
           <button class="icon-btn" type="button" onclick="openOverlay('drawer-overlay')" aria-label="控制台">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <path d="M3 6h18M3 12h18M3 18h18" />
             </svg>
-            <span>控制台</span>
+            <span>物品</span>
           </button>
         </div>
         <div class="title-box">
           <h1 id="game-title">现代地球：终极万物合成</h1>
-          <div class="sub" id="header-sub">第1段 · 东京·台东区·浅草桥</div>
+          <div class="sub" id="header-sub">第1天 · 清晨 🌅 · 东京·台东区·浅草桥</div>
         </div>
         <div class="top-actions">
-          <button class="icon-btn" type="button" onclick="openOverlay('memory-overlay')">🧠 记忆</button>
           <button class="icon-btn" type="button" onclick="openOverlay('model-overlay')">⚙️ 设置</button>
         </div>
       </div>
+      <div class="header-panel-tabs" role="navigation" aria-label="世界面板">
+        <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('npcs')">👥 角色<span id="header-npc-count"></span></button>
+        <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('quests')">📋 任务<span id="header-quest-count"></span></button>
+        <button class="panel-tab-btn" type="button" onclick="openWorldSimPanel('map')">🗺️ 地图</button>
+        <button class="panel-tab-btn" type="button" onclick="openOverlay('memory-overlay')">🧠 记忆</button>
+      </div>
       <div id="status-strip" class="status-strip"></div>
-      <div id="active-model-bar" class="active-model-bar">当前实际使用：gemini-3-flash-preview</div>
+      <div id="active-model-bar" class="active-model-bar">当前实际使用：Grok 订阅 · grok-4.7</div>
     </header>
 
     <!-- 主剧情流 -->
@@ -103,6 +108,8 @@
     <footer>
       <div id="quick-chips" class="quick-chips"></div>
       <div class="input-row">
+        <button id="ooc-toggle-btn" type="button" class="ooc-toggle-btn" aria-pressed="false"
+          onclick="toggleOocMode()" title="切换场外指令模式">OOC</button>
         <textarea id="action-input" rows="1" placeholder="输入你的行动或指定任意物品进行合成..."></textarea>
         <button id="send-btn" type="button" onclick="handleSend()">发送</button>
       </div>
@@ -156,7 +163,7 @@
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.5.0</span>
+        <span id="drawer-version-label">当前版本 v1.6.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </aside>
@@ -241,6 +248,10 @@
             onclick="addEditorStatRow()">＋ 添加字段</button>
         </div>
         <div id="wb-stats-editor" class="wb-rows-box"></div>
+
+        <div class="section-label">📜 触发词条设定（可选，关键词命中时注入提示词）</div>
+        <textarea id="wb-lore-entries" class="field-input" rows="4"
+          placeholder="每行一条，格式：关键词1,关键词2 | 词条内容（可选标题：标题 :: 关键词1,关键词2 | 内容）"></textarea>
 
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;">
           <div class="section-label" style="margin:0;">⚡ 快捷行动按钮（可选）</div>
@@ -576,6 +587,39 @@
     </div>
   </div>
 
+  <!-- 世界模拟档案弹窗（角色 / 任务 / 地图） -->
+  <div id="sim-overlay" class="overlay" onclick="if(event.target===this)closeOverlay('sim-overlay')">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2>🧭 世界档案</h2>
+        <button class="close-btn" type="button" onclick="closeOverlay('sim-overlay')">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="seg-row seg-row-3" style="margin-top:0;">
+          <button class="seg-btn active" type="button" id="sim-tab-npcs" onclick="switchWorldSimTab('npcs')">👥 角色</button>
+          <button class="seg-btn" type="button" id="sim-tab-quests" onclick="switchWorldSimTab('quests')">📋 任务</button>
+          <button class="seg-btn" type="button" id="sim-tab-map" onclick="switchWorldSimTab('map')">🗺️ 地图</button>
+        </div>
+
+        <div id="sim-pane-npcs">
+          <div id="sim-npc-list"></div>
+        </div>
+
+        <div id="sim-pane-quests" style="display:none;">
+          <div class="section-label" style="margin-top:2px;">🔥 进行中</div>
+          <div id="sim-quest-active"></div>
+          <div class="section-label">✅ 已完成</div>
+          <div id="sim-quest-done"></div>
+        </div>
+
+        <div id="sim-pane-map" style="display:none;">
+          <p class="helper-text" style="margin:0 0 10px;">点击任意地点将自动填入「前往该地点」，确认后即可出发。</p>
+          <div id="sim-map-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 双引擎记忆系统弹窗 -->
   <div id="memory-overlay" class="overlay" onclick="if(event.target===this)closeOverlay('memory-overlay')">
     <div class="modal-sheet">
@@ -640,7 +684,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.5.0"></script>
+  <script src="app.js?v=1.6.0"></script>
 </body>
 
 </html>

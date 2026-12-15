@@ -259,22 +259,50 @@ header {
   text-overflow: ellipsis;
 }
 
-/* ==================== 状态小标签栏 ==================== */
-.status-strip {
-  display: flex;
+/* ==================== 状态小标签栏（412px 自动换行不截断） ==================== */
+.header-panel-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
-  overflow-x: auto;
-  padding: 4px 12px 8px;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
+  padding: 2px 12px 6px;
 }
 
-.status-strip::-webkit-scrollbar {
-  display: none;
+.panel-tab-btn {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 6px 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.panel-tab-btn:active {
+  transform: scale(0.97);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 12px 8px;
 }
 
 .stat-pill {
   flex-shrink: 0;
+  max-width: 100%;
   background: var(--bg-panel);
   border: 1px solid var(--border-color);
   border-radius: 999px;
@@ -284,6 +312,7 @@ header {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  word-break: break-word;
 }
 
 .stat-pill b {
@@ -467,29 +496,36 @@ footer {
 
 .quick-chips {
   display: flex;
-  gap: 8px;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  gap: 6px;
   padding-bottom: 8px;
-  scrollbar-width: none;
+  max-height: 118px;
+  overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 
-.quick-chips::-webkit-scrollbar {
-  display: none;
-}
-
 .chip-btn {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
   background: var(--bg-panel);
   border: 1px solid var(--border-color);
   color: var(--text-main);
-  border-radius: 999px;
-  padding: 8px 14px;
-  min-height: 44px;
-  font-size: 13px;
+  border-radius: 14px;
+  padding: 7px 11px;
+  min-height: 40px;
+  font-size: 12.5px;
   font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.chip-btn.is-suggestion {
+  border-color: rgba(79, 179, 169, 0.45);
+  background: rgba(79, 179, 169, 0.08);
 }
 
 .chip-btn:active {
@@ -502,6 +538,54 @@ footer {
   display: flex;
   gap: 8px;
   align-items: flex-end;
+}
+
+.ooc-toggle-btn {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  color: var(--text-sub);
+  border-radius: 12px;
+  padding: 8px 10px;
+  min-height: 44px;
+  min-width: 48px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.ooc-toggle-btn.active {
+  background: var(--teal-soft);
+  border-color: var(--teal);
+  color: var(--teal);
+}
+
+#action-input.is-ooc {
+  border-style: dashed;
+  border-color: var(--teal);
+  background: rgba(79, 179, 169, 0.06);
+}
+
+.user-bubble.ooc-bubble {
+  background: var(--teal-soft);
+  border: 1px dashed var(--teal);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.ooc-badge {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--teal);
+  color: #0B1214;
+  letter-spacing: 0.04em;
 }
 
 #action-input {
@@ -1126,16 +1210,49 @@ footer {
   cursor: pointer;
 }
 
+.wb-cover-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center;
+}
+
+.wb-cover-svg-fallback,
 .wb-cover-wrap svg {
   width: 100%;
   height: 100%;
   display: block;
 }
 
+.wb-cover-scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 46%;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(14, 17, 22, 0) 0%,
+    rgba(14, 17, 22, 0.5) 55%,
+    rgba(22, 27, 34, 0.94) 100%
+  );
+}
+
+html[data-theme="light"] .wb-cover-scrim {
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(242, 237, 227, 0.45) 55%,
+    rgba(255, 255, 255, 0.92) 100%
+  );
+}
+
 .wb-badge {
   position: absolute;
   top: 8px;
   left: 8px;
+  z-index: 2;
   font-size: 11px;
   font-weight: 600;
   padding: 3px 8px;
@@ -1155,6 +1272,7 @@ footer {
   position: absolute;
   top: 4px;
   right: 4px;
+  z-index: 2;
   min-width: 44px;
   min-height: 44px;
   border: none;
@@ -1831,4 +1949,151 @@ html[data-theme="light"] .switch-slider {
   *::after {
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ==================== 世界档案面板（角色 / 任务 / 地图） ==================== */
+.sim-empty-tip {
+  text-align: center;
+  color: var(--text-sub);
+  font-size: 13px;
+  padding: 20px 12px;
+}
+
+.sim-card {
+  width: 100%;
+  text-align: left;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 12px 13px;
+  margin-bottom: 10px;
+  color: var(--text-main);
+  box-shadow: var(--shadow-card);
+}
+
+.sim-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sim-card-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  min-width: 0;
+  word-break: break-word;
+}
+
+.sim-card-role {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-sub);
+}
+
+.sim-card-sub {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-sub);
+  word-break: break-word;
+}
+
+.sim-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-float);
+  border: 1px solid var(--border-color);
+  color: var(--text-sub);
+}
+
+.sim-badge.is-main {
+  background: var(--accent-soft);
+  border-color: var(--gold-border);
+  color: var(--accent);
+}
+
+.sim-badge.is-warm {
+  background: var(--green-bg);
+  border-color: var(--green-border);
+  color: var(--green-text);
+}
+
+.sim-badge.is-hostile {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.npc-aff-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.npc-aff-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-sub);
+  min-width: 68px;
+}
+
+.npc-aff-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg-float);
+  overflow: hidden;
+}
+
+.npc-aff-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--teal), var(--accent));
+}
+
+.npc-aff-fill.is-neg {
+  background: var(--danger);
+}
+
+.quest-badges {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.quest-card.is-done {
+  opacity: 0.8;
+}
+
+.quest-steps {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-color);
+  font-size: 12px;
+  color: var(--text-sub);
+  line-height: 1.5;
+}
+
+.map-card {
+  cursor: pointer;
+  min-height: 44px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.map-card.is-current {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.map-go-hint {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--teal);
+  flex-shrink: 0;
 }

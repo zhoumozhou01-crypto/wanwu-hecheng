@@ -1,12 +1,14 @@
 "use strict";
 
 var assert = require("assert");
+var fs = require("fs");
+var path = require("path");
 var app = require("./app.js");
 
 function runWorldTests() {
   // 1. 内置世界数量为 6（万物合成 + 5 个新世界），字段完整且均有竖版 3:4 无字无外链 SVG 封面
   (function testSixBuiltinWorldsAndCovers() {
-    assert.strictEqual(app.APP_VERSION, "1.5.0");
+    assert.strictEqual(app.APP_VERSION, "1.6.0");
 
     app.clearMemoryStore();
     var all = app.createAllBuiltinWorldbooks();
@@ -34,19 +36,54 @@ function runWorldTests() {
       assert(Array.isArray(wb.initialMemories) && wb.initialMemories.length >= 1, wb.id + " 必须有初始记忆");
       assert(wb.modules && typeof wb.modules.synthesis === "boolean", wb.id + " 必须声明 modules.synthesis");
 
+      var coverUrl = app.getWorldbookCoverUrl(wb);
+      assert.strictEqual(
+        coverUrl,
+        "assets/covers/" + wb.id + ".webp?v=" + app.APP_VERSION,
+        wb.id + " 封面路径应使用相对路径且带版本号防缓存"
+      );
+      assert.strictEqual(coverUrl.charAt(0) === "/", false, wb.id + " 封面路径不能以 / 开头（需兼容子路径）");
+      assert.strictEqual(/^https?:\/\//i.test(coverUrl), false, wb.id + " 封面路径不能是外链");
+      var coverDiskPath = path.join(__dirname, "assets", "covers", wb.id + ".webp");
+      assert.strictEqual(fs.existsSync(coverDiskPath), true, wb.id + " 对应的 webp 封面文件必须存在：" + coverDiskPath);
+
       var svg = app.getWorldbookCoverSvg(wb);
-      assert(svg.indexOf("<svg") !== -1, wb.id + " 必须拥有内联 SVG 封面");
-      assert(svg.indexOf('viewBox="0 0 300 400"') !== -1, wb.id + " 封面应为 3:4 竖版比例");
+      assert(svg.indexOf("<svg") !== -1, wb.id + " 必须拥有内联 SVG 兜底封面");
+      assert(svg.indexOf('viewBox="0 0 300 400"') !== -1, wb.id + " SVG 兜底封面应为 3:4 竖版比例");
       assert.strictEqual(/<text\b/i.test(svg), false, wb.id + " SVG 封面不得包含文字");
       assert.strictEqual(/<image\b|xlink:href|src\s*=|url\(/i.test(svg.replace(/url\(#[^)]+\)/gi, "")), false, wb.id + " SVG 封面不得引用外部图片链接");
     });
+
+    // 确保 site/assets/covers 只包含 6 张 webp 封面，无多余源脚本或压缩包
+    var coverFiles = fs.readdirSync(path.join(__dirname, "assets", "covers")).sort();
+    assert.deepStrictEqual(
+      coverFiles,
+      [
+        "wb_apocalypse.webp",
+        "wb_campus.webp",
+        "wb_cyberpunk.webp",
+        "wb_fantasy.webp",
+        "wb_modern_synth.webp",
+        "wb_xianxia.webp"
+      ],
+      "assets/covers 下应只包含 6 张内置世界封面"
+    );
 
     // 校园恋爱世界必须明确全部角色为成年人、不得出现未成年角色
     var campus = all.find(function (w) { return w.id === "wb_campus"; });
     assert(campus.worldSetting.indexOf("年满18") !== -1 || campus.coreRules.indexOf("成年") !== -1);
     assert(campus.coreRules.indexOf("未成年") !== -1, "校园恋爱世界核心规则应严禁未成年角色");
 
-    // 自建无封面世界书生成默认渐变 SVG 封面
+    // 自建无封面世界书不返回 webp 路径，使用默认渐变 SVG 封面；带有本地/data封面时保留、外链拒绝
+    assert.strictEqual(app.getWorldbookCoverUrl({ id: "wb_custom_1", name: "星际商路行纪" }), "");
+    assert.strictEqual(
+      app.getWorldbookCoverUrl({ id: "wb_custom_2", coverUrl: "data:image/webp;base64,UklGRg==" }),
+      "data:image/webp;base64,UklGRg=="
+    );
+    assert.strictEqual(
+      app.getWorldbookCoverUrl({ id: "wb_custom_3", coverUrl: "https://evil.example.com/a.jpg" }),
+      ""
+    );
     var customSvg = app.getWorldbookCoverSvg({ id: "wb_custom_1", name: "星际商路行纪" });
     assert(customSvg.indexOf("<svg") !== -1);
     assert(customSvg.indexOf('viewBox="0 0 300 400"') !== -1);

@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.5.0";
+  var APP_VERSION = "1.6.0";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var RELOAD_GUARD_KEY = "synth_earth_reloaded_for";
   var API_CONFIG_STORAGE_KEY = "synth_earth_api_config";
@@ -179,6 +179,29 @@
           text: "主角状态：位于东京·台东区·浅草桥出租屋，持有两部旧智能手机、老式充电宝与报废电路板。"
         }
       ],
+      initialQuests: [
+        { id: "q_ms_1", title: "测试终极万物合成", type: "主线", status: "进行中", progress: "尝试将身边的旧智能手机与老式充电宝融合" }
+      ],
+      loreEntries: [
+        {
+          title: "浅草桥五金街",
+          keys: ["浅草桥", "五金", "佐藤", "铜线"],
+          content: "浅草桥老旧五金街巷弄里藏着许多经营数十年的杂货铺与电料行，佐藤健太的店铺总能淘到带独特历史痕迹的老物件。",
+          enabled: true
+        },
+        {
+          title: "秋叶原旧货集市",
+          keys: ["秋叶原", "二手", "电子摊", "电路板"],
+          content: "秋叶原高架桥下的二手电子摊鱼龙混杂，除了淘汰芯片与军规电容，偶尔还能翻出来历不明的实验级原型件。",
+          enabled: true
+        },
+        {
+          title: "世界震动度法则",
+          keys: ["震动度", "光幕", "曝光", "热搜"],
+          content: "造物超越现代认知越多、目击者越广，世界震动度就会攀升，进而引来媒体探访、科研机构关注或匿名调查。",
+          enabled: true
+        }
+      ],
       modules: { synthesis: true },
       updatedAt: "2026-12-15"
     };
@@ -246,6 +269,24 @@
           text: "世界法则：玄黄修真界以炼气筑基为基石，主角木火双灵根在青云宗外门药园当值，无系统外挂，全凭勤修与机缘进境。"
         }
       ],
+      initialQuests: [
+        { id: "q_xx_1", title: "照料外门药园灵田", type: "主线", status: "进行中", progress: "浇灌赤露草并向陈执事汇报长势" },
+        { id: "q_xx_2", title: "突破炼气二层", type: "支线", status: "进行中", progress: "参悟《青木引气诀》残卷化解灵力滞涩" }
+      ],
+      loreEntries: [
+        {
+          title: "青木引气诀残卷",
+          keys: ["青木引气诀", "灵根", "炼气", "吐纳"],
+          content: "《青木引气诀》讲究木生微火、温养经脉，木火双灵根修士在晨露散尽前引气效果尤佳，切忌急躁冲关。",
+          enabled: true
+        },
+        {
+          title: "青云宗传功阁",
+          keys: ["传功阁", "功法", "林清雪", "内门"],
+          content: "青云宗传功阁需凭外门玉牌或师长举荐方可踏入第一层，内藏诸多基础剑诀与炼丹手札。",
+          enabled: true
+        }
+      ],
       modules: { synthesis: false },
       updatedAt: "2026-12-15"
     };
@@ -297,6 +338,23 @@
           category: "世界动态",
           pinned: true,
           text: "世界法则：剑与魔法的阿斯特拉大陆霜风王国，主角为黑铁级见习剑士，与精灵法师艾琳在银槲镇结伴行动。"
+        }
+      ],
+      initialQuests: [
+        { id: "q_fan_1", title: "银狼谷商队护送", type: "主线", status: "进行中", progress: "核对委托板细则并与艾琳商议是否接单" }
+      ],
+      loreEntries: [
+        {
+          title: "银狼谷传闻",
+          keys: ["银狼谷", "商队", "魔物", "委托"],
+          content: "银狼谷地势狭长，近半月常有灰鬃魔狼趁夜雾袭击落单马车，据传谷底还藏着残破的古代哨塔。",
+          enabled: true
+        },
+        {
+          title: "迷雾森林石碑",
+          keys: ["迷雾森林", "精灵", "遗迹", "地图"],
+          content: "迷雾森林深处遍布古代精灵设下的幻象路标，只有精通元素感应的施法者才能辨清真路。",
+          enabled: true
         }
       ],
       modules: { synthesis: false },
@@ -352,6 +410,23 @@
           text: "世界法则：2091年新港九区赛博都市，义体负荷达100将面临神经崩溃，主角在地下维修间靠手艺与谨慎在巨企缝隙间谋生。"
         }
       ],
+      initialQuests: [
+        { id: "q_cp_1", title: "解码零号的加急委托", type: "主线", status: "进行中", progress: "接通加密频道并检测老陈带来的光学模组" }
+      ],
+      loreEntries: [
+        {
+          title: "地下中间人零号",
+          keys: ["零号", "加密", "委托", "终端"],
+          content: "零号从不露真容，只通过九区跳频节点派发高危高酬委托，守信是与她合作的唯一铁则。",
+          enabled: true
+        },
+        {
+          title: "企业光学模组暗桩",
+          keys: ["光学模组", "企业安保", "老陈", "义体负荷"],
+          content: "无铭文拆机件往往来自企业退役特勤，若未清洗底层追踪信标直接接入，几分钟内就会引来巡逻无人机。",
+          enabled: true
+        }
+      ],
       modules: { synthesis: false },
       updatedAt: "2026-12-15"
     };
@@ -403,6 +478,23 @@
           category: "世界动态",
           pinned: true,
           text: "世界法则：星海大学写实校园日常，主角为20岁大二学生，所有登场角色均为成年大学生或成年教职工，严禁出现未成年角色。"
+        }
+      ],
+      initialQuests: [
+        { id: "q_cam_1", title: "南门海堤外景勘察", type: "主线", status: "进行中", progress: "回应苏晚晴学姐的周六外景勘察邀约" }
+      ],
+      loreEntries: [
+        {
+          title: "南门红色灯塔海堤",
+          keys: ["海堤", "南门", "灯塔", "勘景"],
+          content: "星海大学南门外的防波海堤与红色灯塔在日落前四十分钟光线最柔和，是校内电影社公认的经典取景地。",
+          enabled: true
+        },
+        {
+          title: "梧桐道微风书咖",
+          keys: ["咖啡厅", "梧桐道", "柠檬茶", "社团"],
+          content: "教学楼西侧梧桐道尽头的微风书咖安静清凉，二楼靠窗木桌常有社团成员讨论剧本与策划。",
+          enabled: true
         }
       ],
       modules: { synthesis: false },
@@ -459,6 +551,23 @@
           text: "世界法则：灾变十年后的末日废土，主角依托七号地铁站幸存者据点生存，须严密权衡生命、饱食度与体力消耗。"
         }
       ],
+      initialQuests: [
+        { id: "q_ap_1", title: "百货废墟药房搜寻", type: "主线", status: "进行中", progress: "趁风沙停歇窗口期外出寻找纱布与净水物资" }
+      ],
+      loreEntries: [
+        {
+          title: "百货大楼药房废墟",
+          keys: ["百货", "药房", "野狗", "纱布"],
+          content: "地面百货大楼二层夹层尚未完全坍塌，医药专柜后面还封存着旧时代冷链铁柜，但常有变异野狗出没。",
+          enabled: true
+        },
+        {
+          title: "七号避难站守则",
+          keys: ["防爆", "铁闸", "阿铁", "周医生"],
+          content: "风沙预警红线亮起后防爆铁闸必须在十分钟内落锁，外出人员需约定敲门暗语才能重新验放入站。",
+          enabled: true
+        }
+      ],
       modules: { synthesis: false },
       updatedAt: "2026-12-15"
     };
@@ -483,6 +592,24 @@
       h = Math.imul(h, 16777619);
     }
     return h >>> 0;
+  }
+
+  function getWorldbookCoverUrl(book) {
+    var wb = book || {};
+    var id = String(wb.id || "").trim();
+    if (isBuiltinWorldbookId(id)) {
+      return "assets/covers/" + id + ".webp?v=" + encodeURIComponent(APP_VERSION);
+    }
+    var rawCover = wb.coverUrl || wb.coverImage || (typeof wb.cover === "string" ? wb.cover : "");
+    var clean = String(rawCover || "").trim();
+    if (!clean) return "";
+    // 禁止外部图片链接，仅保留相对路径或本地上传 Data URI
+    if (/^https?:\/\//i.test(clean) || /^\/\//.test(clean)) return "";
+    if (/^<svg\b/i.test(clean)) return "";
+    if (/^assets\/covers\//i.test(clean)) {
+      return clean.replace(/\?.*$/, "") + "?v=" + encodeURIComponent(APP_VERSION);
+    }
+    return clean;
   }
 
   // 生成竖版 3:4 电影感内联 SVG 封面（不含任何文字，无外部图片链接）
@@ -718,9 +845,615 @@
         { label: "⚡ 探索周围", prompt: "观察四周环境，寻找可用线索与材料。" },
         { label: "🔍 检视自身", prompt: "检查当前状态、背包物品与核心规则能力。" }
       ],
+      initialQuests: [],
+      loreEntries: [],
       modules: { synthesis: false },
       updatedAt: new Date().toISOString().slice(0, 10)
     };
+  }
+
+  var TIME_SLOTS = ["清晨", "上午", "中午", "下午", "傍晚", "夜晚", "深夜"];
+  var TIME_SLOT_ICONS = {
+    "清晨": "🌅",
+    "上午": "☀",
+    "中午": "☀",
+    "下午": "🌤",
+    "傍晚": "🌇",
+    "夜晚": "🌙",
+    "深夜": "🌌"
+  };
+
+  function detectTimeSlotIndex(text) {
+    var t = String(text || "");
+    if (!t) return -1;
+    if (/清晨|拂晓|黎明|破晓|寅时|卯时|早起/.test(t)) return 0;
+    if (/上午|早间|辰时|巳时|早上/.test(t)) return 1;
+    if (/中午|正午|午时|日中/.test(t)) return 2;
+    if (/下午|午后|未时|申时/.test(t)) return 3;
+    if (/傍晚|黄昏|日暮|夕阳|酉时/.test(t)) return 4;
+    if (/深夜|半夜|子夜|午夜|三更|凌晨/.test(t)) return 6;
+    if (/夜晚|晚上|夜里|入夜|亥时|戌时|夜/.test(t)) return 5;
+    return -1;
+  }
+
+  function createDefaultClock() {
+    return {
+      day: 1,
+      slotIndex: 0,
+      timeOfDay: TIME_SLOTS[0],
+      calendarText: ""
+    };
+  }
+
+  function normalizeClock(rawClock, fallbackSceneTime) {
+    var base = createDefaultClock();
+    if (rawClock && typeof rawClock === "object" && !Array.isArray(rawClock)) {
+      var d = Number(rawClock.day);
+      base.day = (isFinite(d) && d >= 1) ? Math.floor(d) : 1;
+      var sIdx = Number(rawClock.slotIndex);
+      if (isFinite(sIdx) && sIdx >= 0 && sIdx < TIME_SLOTS.length) {
+        base.slotIndex = Math.floor(sIdx);
+        base.timeOfDay = TIME_SLOTS[base.slotIndex];
+      } else if (typeof rawClock.timeOfDay === "string" && TIME_SLOTS.indexOf(rawClock.timeOfDay.trim()) !== -1) {
+        base.timeOfDay = rawClock.timeOfDay.trim();
+        base.slotIndex = TIME_SLOTS.indexOf(base.timeOfDay);
+      }
+      if (typeof rawClock.calendarText === "string") {
+        base.calendarText = rawClock.calendarText.trim();
+      }
+      return base;
+    }
+    if (fallbackSceneTime && typeof fallbackSceneTime === "string" && fallbackSceneTime.trim()) {
+      return applyTimeUpdateToClock(base, "", "", fallbackSceneTime.trim());
+    }
+    return base;
+  }
+
+  function formatClockText(clock) {
+    var c = normalizeClock(clock);
+    if (c.calendarText) {
+      return detectTimeSlotIndex(c.calendarText) !== -1
+        ? c.calendarText
+        : (c.calendarText + " · " + c.timeOfDay);
+    }
+    return "第" + c.day + "天 · " + c.timeOfDay;
+  }
+
+  function formatClockDisplay(clock) {
+    var c = normalizeClock(clock);
+    var icon = TIME_SLOT_ICONS[c.timeOfDay] || "☀";
+    return formatClockText(c) + " " + icon;
+  }
+
+  function parseChineseNumberToken(token) {
+    var s = String(token || "").trim();
+    if (!s) return NaN;
+    if (/^\d+(?:\.\d+)?$/.test(s)) return Number(s);
+    var map = { "半": 0.5, "一": 1, "两": 2, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10 };
+    if (map[s] !== undefined) return map[s];
+    return NaN;
+  }
+
+  function parseTimeAdvanceSlots(rawAdvance) {
+    var raw = String(rawAdvance || "").trim();
+    if (!raw || raw === "无" || raw === "0") return 0;
+    if (/次日|第二天|翌日/.test(raw)) return TIME_SLOTS.length;
+    if (/一夜|整夜|通宵/.test(raw)) return 3;
+    if (/半天|半日/.test(raw)) return 3;
+    var dayMatch = raw.match(/([0-9]+(?:\.[0-9]+)?|[一两二三四五六七八九十半]+)\s*[天日]/);
+    if (dayMatch) {
+      var days = parseChineseNumberToken(dayMatch[1]);
+      if (isFinite(days) && days > 0) return Math.max(1, Math.round(days * TIME_SLOTS.length));
+    }
+    var hourMatch = raw.match(/([0-9]+(?:\.[0-9]+)?|[一两二三四五六七八九十半]+)\s*(?:个?小时|钟头)/);
+    if (hourMatch) {
+      var hrs = parseChineseNumberToken(hourMatch[1]);
+      if (isFinite(hrs) && hrs > 0) return Math.max(1, Math.round(hrs / 3));
+    }
+    var shichenMatch = raw.match(/([0-9]+(?:\.[0-9]+)?|[一两二三四五六七八九十半]+)\s*个?时辰/);
+    if (shichenMatch) {
+      var sc = parseChineseNumberToken(shichenMatch[1]);
+      if (isFinite(sc) && sc > 0) return Math.max(1, Math.round((sc * 2) / 3));
+    }
+    if (/几小时|数小时|好几个小时/.test(raw)) return 1;
+    if (/片刻|一会儿|分钟|须臾|瞬间/.test(raw)) return 0;
+    return 0;
+  }
+
+  function applyTimeUpdateToClock(prevClock, timeAdvance, directTimeText, sceneTimeText) {
+    var next = normalizeClock(prevClock);
+    var explicit = String(directTimeText || "").trim() || String(sceneTimeText || "").trim();
+    if (explicit && explicit !== "无") {
+      var dayMatch = explicit.match(/第\s*(\d+)\s*[天日]/);
+      if (dayMatch) {
+        var parsedDay = parseInt(dayMatch[1], 10);
+        if (!isNaN(parsedDay) && parsedDay >= 1) {
+          next.day = parsedDay;
+          next.calendarText = "";
+        }
+      } else if (directTimeText) {
+        next.calendarText = explicit;
+      }
+      var matchedSlot = detectTimeSlotIndex(explicit);
+      if (matchedSlot !== -1) {
+        next.slotIndex = matchedSlot;
+        next.timeOfDay = TIME_SLOTS[matchedSlot];
+      }
+    }
+
+    var deltaSlots = parseTimeAdvanceSlots(timeAdvance);
+    if (deltaSlots > 0) {
+      var total = next.slotIndex + deltaSlots;
+      next.day += Math.floor(total / TIME_SLOTS.length);
+      next.slotIndex = total % TIME_SLOTS.length;
+      next.timeOfDay = TIME_SLOTS[next.slotIndex];
+      if (next.calendarText && !directTimeText) {
+        next.calendarText = "";
+      }
+    }
+    return next;
+  }
+
+  function normalizeNpcKey(name) {
+    return String(name || "")
+      .replace(/[（(][^）)]*[）)]/g, "")
+      .replace(/\s+/g, "")
+      .trim()
+      .toLowerCase();
+  }
+
+  function clampAffection(val, fallbackVal) {
+    var n = Number(val);
+    if (!isFinite(n)) return fallbackVal !== undefined ? fallbackVal : 40;
+    if (n < -100) return -100;
+    if (n > 100) return 100;
+    return Math.round(n);
+  }
+
+  function inferDefaultRelationAndAffection(hintText) {
+    var h = String(hintText || "");
+    if (/恋人|伴侣|道侣|爱人|情侣/.test(h)) return { relation: "恋人", affection: 85 };
+    if (/挚友|死党|好友|至交/.test(h)) return { relation: "朋友", affection: 70 };
+    if (/师尊|师父|师兄|师姐|长辈|执事|管事|导师|学姐|学长/.test(h)) return { relation: "师长", affection: 55 };
+    if (/友善|信任|温和|温柔|可靠|豪爽/.test(h)) return { relation: "相识", affection: 55 };
+    if (/敌对|仇敌|敌人|杀意/.test(h)) return { relation: "敌对", affection: -40 };
+    if (/警惕|冷漠|疏远/.test(h)) return { relation: "相识", affection: 30 };
+    return { relation: "相识", affection: 40 };
+  }
+
+  function normalizeNpcObject(raw) {
+    if (typeof raw === "string") {
+      var str = raw.trim();
+      if (!str) return null;
+      var m = str.match(/^([^（(]+?)\s*[（(]([^）)]+)[）)]$/);
+      var baseName = m ? m[1].trim() : str;
+      var innerDesc = m ? m[2].trim() : "";
+      var inferred = inferDefaultRelationAndAffection(innerDesc);
+      return {
+        name: baseName,
+        role: innerDesc,
+        affection: inferred.affection,
+        relation: inferred.relation,
+        location: "",
+        notes: "",
+        known: true
+      };
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    var name = String(raw.name || "").trim();
+    if (!name) return null;
+    var roleText = typeof raw.role === "string" ? raw.role.trim() : "";
+    var inferredObj = inferDefaultRelationAndAffection(roleText + " " + String(raw.relation || ""));
+    return {
+      name: name,
+      role: roleText,
+      affection: (raw.affection !== null && raw.affection !== undefined && !isNaN(Number(raw.affection)))
+        ? clampAffection(raw.affection, inferredObj.affection)
+        : inferredObj.affection,
+      relation: (typeof raw.relation === "string" && raw.relation.trim()) ? raw.relation.trim() : inferredObj.relation,
+      location: typeof raw.location === "string" ? raw.location.trim() : "",
+      notes: typeof raw.notes === "string" ? raw.notes.trim() : "",
+      known: raw.known !== false
+    };
+  }
+
+  function normalizeNpcList(rawList) {
+    var list = Array.isArray(rawList) ? rawList : [];
+    var out = [];
+    var indexByKey = {};
+    list.forEach(function (item) {
+      var npc = normalizeNpcObject(item);
+      if (!npc) return;
+      var key = normalizeNpcKey(npc.name);
+      if (!key) return;
+      if (indexByKey[key] !== undefined) {
+        var existing = out[indexByKey[key]];
+        if (!existing.role && npc.role) existing.role = npc.role;
+        if (!existing.notes && npc.notes) existing.notes = npc.notes;
+      } else {
+        indexByKey[key] = out.length;
+        out.push(npc);
+      }
+    });
+    return out;
+  }
+
+  function findNpcIndexByName(npcs, rawName) {
+    var targetKey = normalizeNpcKey(rawName);
+    var exactNoSpace = String(rawName || "").replace(/\s+/g, "").trim().toLowerCase();
+    if (!targetKey && !exactNoSpace) return -1;
+    for (var i = 0; i < npcs.length; i++) {
+      var item = npcs[i];
+      var itemName = item && item.name ? item.name : "";
+      if (exactNoSpace && itemName.replace(/\s+/g, "").trim().toLowerCase() === exactNoSpace) {
+        return i;
+      }
+      if (targetKey && normalizeNpcKey(itemName) === targetKey) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  function mergeNpcUpdates(existingNpcs, updates) {
+    var list = normalizeNpcList(existingNpcs);
+    if (!Array.isArray(updates) || updates.length === 0) return list;
+    updates.forEach(function (u) {
+      if (!u || typeof u !== "object" || Array.isArray(u)) return;
+      var rawName = typeof u.name === "string" ? u.name.trim() : "";
+      if (!rawName) return;
+      var idx = findNpcIndexByName(list, rawName);
+      if (idx === -1) {
+        var inferred = inferDefaultRelationAndAffection(String(u.role || "") + " " + String(u.relation || ""));
+        var baseAff = (u.affection !== null && u.affection !== undefined && !isNaN(Number(u.affection)))
+          ? clampAffection(u.affection, inferred.affection)
+          : ((u.affectionDelta !== null && u.affectionDelta !== undefined && !isNaN(Number(u.affectionDelta)))
+            ? clampAffection(inferred.affection + Number(u.affectionDelta), inferred.affection)
+            : inferred.affection);
+        list.push({
+          name: rawName,
+          role: typeof u.role === "string" ? u.role.trim() : "",
+          affection: baseAff,
+          relation: (typeof u.relation === "string" && u.relation.trim()) ? u.relation.trim() : inferred.relation,
+          location: typeof u.location === "string" ? u.location.trim() : "",
+          notes: typeof u.notes === "string" ? u.notes.trim() : "",
+          known: u.known !== false
+        });
+        return;
+      }
+      var cur = Object.assign({}, list[idx]);
+      if (typeof u.role === "string" && u.role.trim()) cur.role = u.role.trim();
+      if (typeof u.relation === "string" && u.relation.trim()) cur.relation = u.relation.trim();
+      if (typeof u.location === "string" && u.location.trim()) cur.location = u.location.trim();
+      if (typeof u.notes === "string" && u.notes.trim()) cur.notes = u.notes.trim();
+      if (u.known === true || u.known === false) cur.known = u.known;
+      if (u.affection !== null && u.affection !== undefined && typeof u.affection === "number" && isFinite(u.affection)) {
+        cur.affection = clampAffection(u.affection, cur.affection);
+      } else if (u.affectionDelta !== null && u.affectionDelta !== undefined && typeof u.affectionDelta === "number" && isFinite(u.affectionDelta)) {
+        cur.affection = clampAffection(cur.affection + u.affectionDelta, cur.affection);
+      }
+      list[idx] = cur;
+    });
+    return list;
+  }
+
+  function formatNpcForPrompt(npc) {
+    if (typeof npc === "string") return npc.trim();
+    if (!npc || typeof npc !== "object" || !npc.name) return "";
+    var details = [];
+    if (npc.role) details.push(npc.role);
+    if (npc.relation) details.push("关系:" + npc.relation);
+    if (typeof npc.affection === "number" && isFinite(npc.affection)) {
+      details.push("好感:" + npc.affection);
+    }
+    if (npc.location) details.push("位置:" + npc.location);
+    return npc.name + (details.length ? ("（" + details.join("，") + "）") : "");
+  }
+
+  function normalizeQuestStatus(rawStatus) {
+    var s = String(rawStatus || "").trim();
+    if (s === "已完成" || s === "完成" || /^completed?$/i.test(s) || /^done$/i.test(s)) return "已完成";
+    if (s === "失败" || s === "已失败" || /^failed?$/i.test(s)) return "失败";
+    if (s === "进行中" || /^active$/i.test(s) || /^in_?progress$/i.test(s)) return "进行中";
+    return "";
+  }
+
+  function normalizeQuestType(rawType) {
+    var t = String(rawType || "").trim();
+    if (t === "主线" || /^main$/i.test(t)) return "主线";
+    if (t === "支线" || /^side$/i.test(t)) return "支线";
+    return "";
+  }
+
+  function normalizeQuestObject(raw, idx) {
+    if (typeof raw === "string") {
+      var titleStr = raw.trim();
+      if (!titleStr) return null;
+      return {
+        id: "q_" + (idx || 0),
+        title: titleStr,
+        type: "支线",
+        status: "进行中",
+        progress: "",
+        steps: []
+      };
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    var title = String(raw.title || "").trim();
+    if (!title) return null;
+    var qType = normalizeQuestType(raw.type) || "支线";
+    var qStatus = normalizeQuestStatus(raw.status) || "进行中";
+    var steps = Array.isArray(raw.steps)
+      ? raw.steps.map(function (s) { return String(s || "").trim(); }).filter(Boolean)
+      : [];
+    return {
+      id: (typeof raw.id === "string" && raw.id.trim()) ? raw.id.trim() : ("q_" + title.replace(/\s+/g, "_")),
+      title: title,
+      type: qType,
+      status: qStatus,
+      progress: typeof raw.progress === "string" ? raw.progress.trim() : "",
+      steps: steps
+    };
+  }
+
+  function normalizeQuestList(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    var out = [];
+    rawList.forEach(function (q, idx) {
+      var norm = normalizeQuestObject(q, idx);
+      if (norm) out.push(norm);
+    });
+    return out;
+  }
+
+  function mergeQuestsUpdates(existingQuests, updates) {
+    var list = normalizeQuestList(existingQuests);
+    if (!Array.isArray(updates) || updates.length === 0) return list;
+    updates.forEach(function (u) {
+      if (!u || typeof u !== "object" || Array.isArray(u)) return;
+      var uId = typeof u.id === "string" ? u.id.trim() : "";
+      var uTitle = typeof u.title === "string" ? u.title.trim() : "";
+      if (!uId && !uTitle) return;
+      var normTitle = uTitle.replace(/\s+/g, "").toLowerCase();
+      var idx = list.findIndex(function (q) {
+        if (uId && q.id === uId) return true;
+        if (normTitle && q.title.replace(/\s+/g, "").toLowerCase() === normTitle) return true;
+        return false;
+      });
+      if (idx === -1) {
+        if (!uTitle) return;
+        list.unshift({
+          id: uId || ("q_" + Date.now() + "_" + list.length),
+          title: uTitle,
+          type: normalizeQuestType(u.type) || "支线",
+          status: normalizeQuestStatus(u.status) || "进行中",
+          progress: typeof u.progress === "string" ? u.progress.trim() : "",
+          steps: Array.isArray(u.steps) ? u.steps.map(function (s) { return String(s || "").trim(); }).filter(Boolean) : []
+        });
+        return;
+      }
+      var cur = Object.assign({}, list[idx]);
+      if (uTitle) cur.title = uTitle;
+      var nextType = normalizeQuestType(u.type);
+      if (nextType) cur.type = nextType;
+      var nextStatus = normalizeQuestStatus(u.status);
+      if (nextStatus) cur.status = nextStatus;
+      if (typeof u.progress === "string" && u.progress.trim()) cur.progress = u.progress.trim();
+      if (Array.isArray(u.steps)) {
+        cur.steps = u.steps.map(function (s) { return String(s || "").trim(); }).filter(Boolean);
+      }
+      list[idx] = cur;
+    });
+    return list;
+  }
+
+  function normalizeLocationObject(raw) {
+    if (typeof raw === "string") {
+      var nameStr = raw.trim();
+      if (!nameStr || isEmptyItemToken(nameStr)) return null;
+      return { name: nameStr, desc: "", connections: [] };
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    var name = String(raw.name || "").trim();
+    if (!name || isEmptyItemToken(name)) return null;
+    var conns = Array.isArray(raw.connections)
+      ? raw.connections.map(function (c) { return String(c || "").trim(); }).filter(Boolean)
+      : [];
+    return {
+      name: name,
+      desc: typeof raw.desc === "string" ? raw.desc.trim() : "",
+      connections: conns
+    };
+  }
+
+  function normalizeLocationsList(rawList, currentLocName) {
+    var list = Array.isArray(rawList) ? rawList : [];
+    var out = [];
+    var seen = {};
+    function pushLoc(locObj) {
+      if (!locObj || !locObj.name) return;
+      var k = locObj.name.replace(/\s+/g, "").toLowerCase();
+      if (seen[k] !== undefined) {
+        var existing = out[seen[k]];
+        if (!existing.desc && locObj.desc) existing.desc = locObj.desc;
+        (locObj.connections || []).forEach(function (c) {
+          if (existing.connections.indexOf(c) === -1) existing.connections.push(c);
+        });
+        return;
+      }
+      seen[k] = out.length;
+      out.push(locObj);
+    }
+    list.forEach(function (item) { pushLoc(normalizeLocationObject(item)); });
+    if (currentLocName && String(currentLocName).trim()) {
+      pushLoc({ name: String(currentLocName).trim(), desc: out.length === 0 ? "初始所在地" : "", connections: [] });
+    }
+    return out;
+  }
+
+  function mergeLocationUpdates(existingLocations, updates, currentPlace) {
+    var list = normalizeLocationsList(existingLocations, currentPlace);
+    if (Array.isArray(updates)) {
+      updates.forEach(function (u) {
+        var norm = normalizeLocationObject(u);
+        if (!norm) return;
+        var key = norm.name.replace(/\s+/g, "").toLowerCase();
+        var idx = list.findIndex(function (l) {
+          return l.name.replace(/\s+/g, "").toLowerCase() === key;
+        });
+        if (idx === -1) {
+          list.push(norm);
+        } else {
+          var cur = Object.assign({}, list[idx]);
+          if (norm.desc) cur.desc = norm.desc;
+          var mergedConns = (cur.connections || []).slice();
+          (norm.connections || []).forEach(function (c) {
+            if (mergedConns.indexOf(c) === -1) mergedConns.push(c);
+          });
+          cur.connections = mergedConns;
+          list[idx] = cur;
+        }
+      });
+    }
+    if (currentPlace && String(currentPlace).trim()) {
+      list = normalizeLocationsList(list, currentPlace);
+    }
+    return list;
+  }
+
+  function normalizeSuggestionsList(raw) {
+    if (!Array.isArray(raw)) return null;
+    var out = raw.map(function (item) {
+      return String(item == null ? "" : item).trim();
+    }).filter(function (s) {
+      return s && !isEmptyItemToken(s);
+    }).slice(0, 4);
+    return out.length > 0 ? out : null;
+  }
+
+  function normalizeLoreEntry(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    var content = String(raw.content || "").trim();
+    if (!content) return null;
+    var keys = [];
+    if (Array.isArray(raw.keys)) {
+      keys = raw.keys.map(function (k) { return String(k || "").trim(); }).filter(Boolean);
+    } else if (typeof raw.keys === "string") {
+      keys = raw.keys.split(/[,，、;；]+/).map(function (k) { return k.trim(); }).filter(Boolean);
+    }
+    var title = String(raw.title || "").trim() || (keys.length ? keys.slice(0, 3).join(" / ") : "世界词条");
+    return {
+      title: title,
+      keys: keys,
+      content: content,
+      enabled: raw.enabled !== false
+    };
+  }
+
+  function normalizeLoreEntriesList(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    var out = [];
+    rawList.forEach(function (item) {
+      var norm = normalizeLoreEntry(item);
+      if (norm) out.push(norm);
+    });
+    return out;
+  }
+
+  function formatLoreEntriesToText(entries) {
+    return normalizeLoreEntriesList(entries).map(function (e) {
+      var keyPart = e.keys.join(", ");
+      var prefix = (e.title && e.title !== "世界词条" && e.title !== e.keys.slice(0, 3).join(" / "))
+        ? (e.title + " :: ")
+        : "";
+      return prefix + keyPart + " | " + e.content;
+    }).join("\n");
+  }
+
+  function parseLoreEntriesFromText(rawText) {
+    var lines = String(rawText || "").split(/\r?\n/);
+    var out = [];
+    lines.forEach(function (line) {
+      var trimmed = line.trim();
+      if (!trimmed) return;
+      var pipeIdx = trimmed.indexOf("|");
+      if (pipeIdx === -1) pipeIdx = trimmed.indexOf("｜");
+      if (pipeIdx === -1) return;
+      var left = trimmed.slice(0, pipeIdx).trim();
+      var content = trimmed.slice(pipeIdx + 1).trim();
+      if (!content) return;
+      var title = "";
+      var keyRaw = left;
+      var titleSep = left.indexOf("::");
+      if (titleSep !== -1) {
+        title = left.slice(0, titleSep).trim();
+        keyRaw = left.slice(titleSep + 2).trim();
+      }
+      var keys = keyRaw.split(/[,，、;；]+/).map(function (k) { return k.trim(); }).filter(Boolean);
+      if (keys.length === 0) return;
+      out.push({
+        title: title || keys.slice(0, 3).join(" / "),
+        keys: keys,
+        content: content,
+        enabled: true
+      });
+    });
+    return out;
+  }
+
+  function matchTriggeredLoreEntries(loreEntries, recentHistory, currentInput, charBudget) {
+    var list = normalizeLoreEntriesList(loreEntries);
+    if (list.length === 0) return [];
+    var budget = Number(charBudget) > 0 ? Math.floor(Number(charBudget)) : 3000;
+    var recentTexts = (Array.isArray(recentHistory) ? recentHistory : [])
+      .filter(function (h) { return h && typeof h.text === "string" && !h.refused; })
+      .slice(-4)
+      .map(function (h) { return h.text; });
+    if (currentInput) recentTexts.push(String(currentInput));
+    var haystack = recentTexts.join("\n").toLowerCase();
+    if (!haystack.trim()) return [];
+
+    var matched = [];
+    var usedChars = 0;
+    for (var i = 0; i < list.length; i++) {
+      var entry = list[i];
+      if (!entry.enabled || !entry.keys || entry.keys.length === 0) continue;
+      var hit = entry.keys.some(function (k) {
+        var kw = String(k || "").trim().toLowerCase();
+        return kw && haystack.indexOf(kw) !== -1;
+      });
+      if (!hit) continue;
+      var formattedLen = (entry.title ? entry.title.length + 4 : 0) + entry.content.length + 2;
+      if (usedChars + formattedLen > budget) {
+        if (matched.length === 0 && budget > 40) {
+          matched.push(Object.assign({}, entry, { content: entry.content.slice(0, budget - 20) + "…" }));
+        }
+        break;
+      }
+      usedChars += formattedLen;
+      matched.push(entry);
+    }
+    return matched;
+  }
+
+  function parseOocInput(rawText, oocToggle) {
+    var raw = String(rawText || "");
+    var trimmed = raw.trim();
+    var oocPrefixRe = /^(?:（\s*OOC\s*）|\(\s*OOC\s*\)|OOC\s*[:：])\s*/i;
+    var hasPrefix = oocPrefixRe.test(trimmed);
+    var isOoc = Boolean(oocToggle) || hasPrefix;
+    var cleanText = hasPrefix ? trimmed.replace(oocPrefixRe, "").trim() : trimmed;
+    if (!cleanText && isOoc) cleanText = trimmed;
+    return {
+      isOoc: isOoc,
+      hasPrefix: hasPrefix,
+      cleanText: cleanText,
+      rawText: trimmed
+    };
+  }
+
+  function doesOocRequestTimeJump(text) {
+    return /跳过|快进|跳到|推进时间|时间推进|第二天|次日|明天|几天后|小时后|天之后|一觉|睡到/.test(String(text || ""));
   }
 
   function createDefaultScene(wb) {
@@ -795,16 +1528,25 @@
       ? JSON.parse(JSON.stringify(book.initialMemories))
       : buildDefaultMemoriesForWorldbook(book);
 
+    var initialClock = normalizeClock(book.initialClock, book.openingSub);
+    var baseLoc = book.location || "未知地点";
+    var sceneInit = createDefaultScene(book);
+    sceneInit.time = formatClockText(initialClock);
+
     return {
       worldbookId: book.id,
       turn: 1,
-      location: book.location || "未知地点",
+      location: baseLoc,
+      clock: initialClock,
       stats: stats,
       backpack: normalizeBackpack(book.initialItems || [], []),
-      npcs: Array.isArray(book.initialNpcs) ? book.initialNpcs.slice() : [],
+      npcs: normalizeNpcList(book.initialNpcs || []),
+      quests: normalizeQuestList(book.initialQuests || []),
+      locations: normalizeLocationsList(book.initialLocations || [], baseLoc),
+      suggestions: [],
       memories: memories,
       history: [],
-      scene: createDefaultScene(book),
+      scene: sceneInit,
       storySummary: "",
       settings: {
         engine: "pro",
@@ -897,6 +1639,8 @@
   var activeTestConnSeq = 0;
   var activeTestAbortController = null;
   var pendingAdultConfirm = false;
+  var oocModeEnabled = false;
+  var activeSimTab = "npcs";
 
   function cancelActiveConnectionTest() {
     activeTestConnSeq += 1;
@@ -1256,14 +2000,24 @@
       openingText: String(raw.openingText || "").trim() || fallback.openingText || "你的冒险由此展开。",
       initialItems: normalizeBackpack(raw.initialItems, fallback.initialItems),
       initialNpcs: Array.isArray(raw.initialNpcs)
-        ? raw.initialNpcs.map(function (n) { return String(n || "").trim(); }).filter(Boolean)
+        ? raw.initialNpcs.slice()
         : (fallback.initialNpcs || []).slice(),
+      initialQuests: Array.isArray(raw.initialQuests)
+        ? normalizeQuestList(raw.initialQuests)
+        : normalizeQuestList(fallback.initialQuests || []),
+      initialLocations: Array.isArray(raw.initialLocations)
+        ? normalizeLocationsList(raw.initialLocations)
+        : normalizeLocationsList(fallback.initialLocations || []),
+      loreEntries: Array.isArray(raw.loreEntries)
+        ? normalizeLoreEntriesList(raw.loreEntries)
+        : normalizeLoreEntriesList(fallback.loreEntries || []),
       statFields: statFields,
       quickActions: [],
       initialMemories: Array.isArray(raw.initialMemories) && raw.initialMemories.length
         ? raw.initialMemories.filter(function (m) { return m && typeof m.text === "string"; })
         : (isBuiltin ? fallback.initialMemories : undefined),
       modules: resolvedModules,
+      coverUrl: getWorldbookCoverUrl(Object.assign({}, raw, { id: id })),
       coverSvg: typeof raw.coverSvg === "string" ? raw.coverSvg : "",
       updatedAt: String(raw.updatedAt || "").trim() || new Date().toISOString().slice(0, 10)
     };
@@ -1389,16 +2143,30 @@
       : "";
     // 不把密钥留在 gameState 中
     delete mergedSettings.customKey;
+    var mergedLoc = typeof parsed.location === "string" && parsed.location ? parsed.location : def.location;
+    var mergedScene = normalizeSceneState(parsed.scene, mergedLoc);
+    var mergedClock = normalizeClock(parsed.clock, mergedScene.time);
+    var mergedNpcs = Array.isArray(parsed.npcs) ? normalizeNpcList(parsed.npcs) : def.npcs;
+    var mergedQuests = Array.isArray(parsed.quests) ? normalizeQuestList(parsed.quests) : def.quests;
+    var mergedLocations = Array.isArray(parsed.locations)
+      ? normalizeLocationsList(parsed.locations, mergedLoc)
+      : normalizeLocationsList(def.locations, mergedLoc);
+    var mergedSuggestions = normalizeSuggestionsList(parsed.suggestions) || def.suggestions;
+
     return {
       worldbookId: book.id,
       turn: typeof parsed.turn === "number" && parsed.turn >= 1 ? parsed.turn : def.turn,
-      location: typeof parsed.location === "string" && parsed.location ? parsed.location : def.location,
+      location: mergedLoc,
+      clock: mergedClock,
       stats: mergedStats,
       backpack: normalizeBackpack(parsed.backpack, def.backpack),
-      npcs: Array.isArray(parsed.npcs) ? parsed.npcs.filter(function (n) { return typeof n === "string" && n.trim(); }) : def.npcs,
+      npcs: mergedNpcs,
+      quests: mergedQuests,
+      locations: mergedLocations,
+      suggestions: mergedSuggestions,
       memories: Array.isArray(parsed.memories) ? parsed.memories.filter(function (m) { return m && typeof m === "object" && typeof m.text === "string"; }) : def.memories,
       history: Array.isArray(parsed.history) ? parsed.history.filter(function (h) { return h && typeof h === "object" && typeof h.text === "string"; }) : [],
-      scene: normalizeSceneState(parsed.scene, (typeof parsed.location === "string" && parsed.location) ? parsed.location : def.location),
+      scene: mergedScene,
       storySummary: typeof parsed.storySummary === "string" ? parsed.storySummary.trim() : "",
       settings: mergedSettings
     };
@@ -1647,6 +2415,7 @@
     if (el) el.classList.add("open");
     if (id === "memory-overlay") renderMemoryList();
     if (id === "drawer-overlay") renderDrawer();
+    if (id === "sim-overlay") renderWorldSimPanel();
     if (id === "model-overlay") {
       syncSettingsUI();
       if (apiConfig.providerMode === "grok") {
@@ -1740,10 +2509,14 @@
     if (!container) return;
     container.innerHTML = "";
     var book = activeWorldbook || createBuiltinWorldbook();
-    var actions = normalizeQuickActions(book.quickActions, book);
-    actions.forEach(function (act) {
+    var suggestions = Array.isArray(gameState && gameState.suggestions) ? gameState.suggestions : [];
+    var items = suggestions.length > 0
+      ? suggestions.map(function (s) { return { label: s, prompt: s }; })
+      : normalizeQuickActions(book.quickActions, book);
+
+    items.forEach(function (act) {
       var btn = document.createElement("button");
-      btn.className = "chip-btn";
+      btn.className = "chip-btn" + (suggestions.length > 0 ? " is-suggestion" : "");
       btn.type = "button";
       btn.textContent = act.label;
       btn.onclick = function () {
@@ -1753,20 +2526,273 @@
     });
   }
 
+  function toggleOocMode() {
+    oocModeEnabled = !oocModeEnabled;
+    syncOocUI();
+    if (typeof document !== "undefined") {
+      var inp = document.getElementById("action-input");
+      if (inp) inp.focus();
+    }
+  }
+
+  function syncOocUI() {
+    if (typeof document === "undefined") return;
+    var btn = document.getElementById("ooc-toggle-btn");
+    if (btn) {
+      btn.classList.toggle("active", Boolean(oocModeEnabled));
+      btn.setAttribute("aria-pressed", oocModeEnabled ? "true" : "false");
+    }
+    var inp = document.getElementById("action-input");
+    if (inp) {
+      inp.classList.toggle("is-ooc", Boolean(oocModeEnabled));
+      if (oocModeEnabled) {
+        inp.placeholder = "输入给叙述者的场外指令，不算剧中行动";
+      } else {
+        inp.placeholder = isSynthesisEnabledForWorldbook(activeWorldbook)
+          ? "输入你的行动或指定任意物品进行合成..."
+          : "输入你想做的事、对话或行动指令...";
+      }
+    }
+  }
+
+  function openWorldSimPanel(tab) {
+    if (tab === "npcs" || tab === "quests" || tab === "map") {
+      activeSimTab = tab;
+    }
+    openOverlay("sim-overlay");
+  }
+
+  function switchWorldSimTab(tab) {
+    activeSimTab = (tab === "quests" || tab === "map") ? tab : "npcs";
+    renderWorldSimPanel();
+  }
+
+  function selectMapLocation(locName) {
+    var name = String(locName || "").trim();
+    if (!name || typeof document === "undefined") return;
+    closeOverlay("sim-overlay");
+    var inp = document.getElementById("action-input");
+    if (inp) {
+      inp.value = "前往" + name;
+      autoResizeTextarea(inp);
+      inp.focus();
+    }
+  }
+
+  function renderWorldSimPanel() {
+    if (typeof document === "undefined") return;
+    ["npcs", "quests", "map"].forEach(function (t) {
+      var tabBtn = document.getElementById("sim-tab-" + t);
+      var pane = document.getElementById("sim-pane-" + t);
+      if (tabBtn) tabBtn.classList.toggle("active", activeSimTab === t);
+      if (pane) pane.style.display = activeSimTab === t ? "block" : "none";
+    });
+    renderNpcPanel();
+    renderQuestPanel();
+    renderMapPanel();
+  }
+
+  function renderNpcPanel() {
+    var box = document.getElementById("sim-npc-list");
+    if (!box) return;
+    box.innerHTML = "";
+    var list = normalizeNpcList(gameState && gameState.npcs);
+    if (list.length === 0) {
+      box.innerHTML = '<div class="mem-item sim-empty-tip">暂未结识任何人物，推进剧情后将自动记录登场角色。</div>';
+      return;
+    }
+    list.forEach(function (npc) {
+      var card = document.createElement("div");
+      card.className = "sim-card npc-card";
+
+      var head = document.createElement("div");
+      head.className = "sim-card-head";
+      var left = document.createElement("div");
+      left.className = "sim-card-title";
+      left.textContent = npc.name;
+      if (npc.role) {
+        var roleSpan = document.createElement("span");
+        roleSpan.className = "sim-card-role";
+        roleSpan.textContent = " · " + npc.role;
+        left.appendChild(roleSpan);
+      }
+      var relBadge = document.createElement("span");
+      relBadge.className = "sim-badge" + (npc.affection < 0 ? " is-hostile" : (npc.affection >= 70 ? " is-warm" : ""));
+      relBadge.textContent = npc.relation || "相识";
+      head.appendChild(left);
+      head.appendChild(relBadge);
+      card.appendChild(head);
+
+      var affRow = document.createElement("div");
+      affRow.className = "npc-aff-row";
+      var affLabel = document.createElement("span");
+      affLabel.className = "npc-aff-label";
+      affLabel.textContent = "好感度 " + npc.affection;
+      var barTrack = document.createElement("div");
+      barTrack.className = "npc-aff-track";
+      var barFill = document.createElement("div");
+      barFill.className = "npc-aff-fill" + (npc.affection < 0 ? " is-neg" : "");
+      var pct = npc.affection < 0
+        ? Math.min(100, Math.abs(npc.affection))
+        : Math.max(4, Math.min(100, npc.affection));
+      barFill.style.width = pct + "%";
+      barTrack.appendChild(barFill);
+      affRow.appendChild(affLabel);
+      affRow.appendChild(barTrack);
+      card.appendChild(affRow);
+
+      if (npc.location || npc.notes) {
+        var sub = document.createElement("div");
+        sub.className = "sim-card-sub";
+        var parts = [];
+        if (npc.location) parts.push("📍 " + npc.location);
+        if (npc.notes) parts.push(npc.notes);
+        sub.textContent = parts.join(" · ");
+        card.appendChild(sub);
+      }
+      box.appendChild(card);
+    });
+  }
+
+  function renderQuestPanel() {
+    var activeBox = document.getElementById("sim-quest-active");
+    var doneBox = document.getElementById("sim-quest-done");
+    if (!activeBox || !doneBox) return;
+    activeBox.innerHTML = "";
+    doneBox.innerHTML = "";
+
+    var list = normalizeQuestList(gameState && gameState.quests);
+    var ongoing = list.filter(function (q) { return q.status === "进行中"; });
+    var finished = list.filter(function (q) { return q.status !== "进行中"; });
+
+    function buildQuestCard(q) {
+      var card = document.createElement("div");
+      card.className = "sim-card quest-card" + (q.status === "已完成" ? " is-done" : (q.status === "失败" ? " is-failed" : ""));
+      var head = document.createElement("div");
+      head.className = "sim-card-head";
+      var title = document.createElement("div");
+      title.className = "sim-card-title";
+      title.textContent = q.title;
+      var badges = document.createElement("div");
+      badges.className = "quest-badges";
+      var typeBadge = document.createElement("span");
+      typeBadge.className = "sim-badge" + (q.type === "主线" ? " is-main" : "");
+      typeBadge.textContent = q.type || "支线";
+      var stBadge = document.createElement("span");
+      stBadge.className = "sim-badge" + (q.status === "已完成" ? " is-warm" : (q.status === "失败" ? " is-hostile" : ""));
+      stBadge.textContent = q.status;
+      badges.appendChild(typeBadge);
+      badges.appendChild(stBadge);
+      head.appendChild(title);
+      head.appendChild(badges);
+      card.appendChild(head);
+
+      if (q.progress) {
+        var prog = document.createElement("div");
+        prog.className = "sim-card-sub";
+        prog.textContent = q.progress;
+        card.appendChild(prog);
+      }
+      if (q.steps && q.steps.length > 0) {
+        var stepsDiv = document.createElement("div");
+        stepsDiv.className = "quest-steps";
+        q.steps.forEach(function (st) {
+          var line = document.createElement("div");
+          line.textContent = "• " + st;
+          stepsDiv.appendChild(line);
+        });
+        card.appendChild(stepsDiv);
+      }
+      return card;
+    }
+
+    if (ongoing.length === 0) {
+      activeBox.innerHTML = '<div class="mem-item sim-empty-tip">当前暂无进行中任务</div>';
+    } else {
+      ongoing.forEach(function (q) { activeBox.appendChild(buildQuestCard(q)); });
+    }
+
+    if (finished.length === 0) {
+      doneBox.innerHTML = '<div class="mem-item sim-empty-tip">暂无已完成或已结束的任务</div>';
+    } else {
+      finished.forEach(function (q) { doneBox.appendChild(buildQuestCard(q)); });
+    }
+  }
+
+  function renderMapPanel() {
+    var box = document.getElementById("sim-map-list");
+    if (!box) return;
+    box.innerHTML = "";
+    var curLoc = (gameState && gameState.location) || "";
+    var list = normalizeLocationsList(gameState && gameState.locations, curLoc);
+    if (list.length === 0) {
+      box.innerHTML = '<div class="mem-item sim-empty-tip">暂未探索出更多地点</div>';
+      return;
+    }
+    list.forEach(function (loc) {
+      var isCurrent = loc.name === curLoc;
+      var card = document.createElement("button");
+      card.type = "button";
+      card.className = "sim-card map-card" + (isCurrent ? " is-current" : "");
+      card.onclick = function () {
+        selectMapLocation(loc.name);
+      };
+
+      var head = document.createElement("div");
+      head.className = "sim-card-head";
+      var title = document.createElement("div");
+      title.className = "sim-card-title";
+      title.textContent = "📍 " + loc.name;
+      head.appendChild(title);
+      if (isCurrent) {
+        var curBadge = document.createElement("span");
+        curBadge.className = "sim-badge is-main";
+        curBadge.textContent = "当前位置";
+        head.appendChild(curBadge);
+      } else {
+        var goHint = document.createElement("span");
+        goHint.className = "map-go-hint";
+        goHint.textContent = "点击前往";
+        head.appendChild(goHint);
+      }
+      card.appendChild(head);
+
+      if (loc.desc || (loc.connections && loc.connections.length)) {
+        var sub = document.createElement("div");
+        sub.className = "sim-card-sub";
+        var parts = [];
+        if (loc.desc) parts.push(loc.desc);
+        if (loc.connections && loc.connections.length) parts.push("通往：" + loc.connections.join("、"));
+        sub.textContent = parts.join(" ｜ ");
+        card.appendChild(sub);
+      }
+      box.appendChild(card);
+    });
+  }
+
   function syncUI() {
     var titleEl = document.getElementById("game-title");
     if (titleEl && activeWorldbook) titleEl.textContent = activeWorldbook.name;
     var subEl = document.getElementById("header-sub");
-    if (subEl) subEl.textContent = "第" + gameState.turn + "段 · " + gameState.location;
-    var actionInp = document.getElementById("action-input");
-    if (actionInp) {
-      actionInp.placeholder = isSynthesisEnabledForWorldbook(activeWorldbook)
-        ? "输入你的行动或指定任意物品进行合成..."
-        : "输入你想做的事、对话或行动指令...";
+    if (subEl) {
+      subEl.textContent = formatClockDisplay(gameState.clock) + " · " + gameState.location;
     }
+    var questBadgeEl = document.getElementById("header-quest-count");
+    if (questBadgeEl) {
+      var ongoingCount = normalizeQuestList(gameState.quests).filter(function (q) { return q.status === "进行中"; }).length;
+      questBadgeEl.textContent = ongoingCount > 0 ? ("(" + ongoingCount + ")") : "";
+    }
+    var npcBadgeEl = document.getElementById("header-npc-count");
+    if (npcBadgeEl) {
+      var npcCount = normalizeNpcList(gameState.npcs).length;
+      npcBadgeEl.textContent = npcCount > 0 ? ("(" + npcCount + ")") : "";
+    }
+    syncOocUI();
+    renderQuickChips();
     renderStatusStrip();
     renderDrawer();
     renderMemoryList();
+    renderWorldSimPanel();
     syncSettingsUI();
   }
 
@@ -2837,9 +3863,13 @@
     updateSynthSelectedBtn();
 
     var npcBox = document.getElementById("npc-list");
-    npcBox.innerHTML = gameState.npcs.map(function (n) {
-      return "• " + escapeHtml(n);
-    }).join("<br>");
+    var npcList = normalizeNpcList(gameState.npcs);
+    npcBox.innerHTML = npcList.length
+      ? npcList.map(function (n) {
+          var meta = [n.relation || "相识", "好感 " + n.affection].join(" · ");
+          return "• " + escapeHtml(n.name + (n.role ? "（" + n.role + "）" : "") + " [" + meta + "]");
+        }).join("<br>")
+      : "暂无结识人物";
 
     var verLabel = document.getElementById("drawer-version-label");
     if (verLabel) verLabel.textContent = "当前版本 v" + APP_VERSION;
@@ -3201,7 +4231,7 @@
 
     history.forEach(function (item, idx) {
       if (item.role === "user") {
-        appendUserBubble(item.text);
+        appendUserBubble(item.text, Boolean(item.ooc));
       } else {
         appendStoryCard(item.turn, item.text, idx === lastAiIndex, { refused: Boolean(item.refused) });
       }
@@ -3279,7 +4309,34 @@
 
       var coverWrap = document.createElement("div");
       coverWrap.className = "wb-cover-wrap";
-      coverWrap.innerHTML = getWorldbookCoverSvg(wb);
+      var coverImgUrl = getWorldbookCoverUrl(wb);
+      var fallbackSvgHtml = getWorldbookCoverSvg(wb);
+      if (coverImgUrl) {
+        var coverImg = document.createElement("img");
+        coverImg.className = "wb-cover-img";
+        coverImg.src = coverImgUrl;
+        coverImg.alt = wb.name || "世界书封面";
+        coverImg.loading = "lazy";
+        coverImg.onerror = function () {
+          if (coverWrap.contains(coverImg)) coverImg.remove();
+          if (!coverWrap.querySelector(".wb-cover-svg-fallback")) {
+            var svgFallback = document.createElement("div");
+            svgFallback.className = "wb-cover-svg-fallback";
+            svgFallback.innerHTML = fallbackSvgHtml;
+            coverWrap.insertBefore(svgFallback, coverWrap.firstChild);
+          }
+        };
+        coverWrap.appendChild(coverImg);
+      } else {
+        var svgHolder = document.createElement("div");
+        svgHolder.className = "wb-cover-svg-fallback";
+        svgHolder.innerHTML = fallbackSvgHtml;
+        coverWrap.appendChild(svgHolder);
+      }
+      var scrim = document.createElement("div");
+      scrim.className = "wb-cover-scrim";
+      scrim.setAttribute("aria-hidden", "true");
+      coverWrap.appendChild(scrim);
       coverWrap.onclick = function () { enterWorldbook(wb.id); };
 
       var badge = document.createElement("span");
@@ -3520,7 +4577,7 @@
         }
       });
     }
-    if (arr.length === 0) return { text: "", keys: [] };
+    if (arr.length === 0) return { text: "", keys: [], entries: [] };
 
     arr.sort(function (a, b) {
       var oa = Number(a.order != null ? a.order : (a.insertion_order != null ? a.insertion_order : (a.uid || 0)));
@@ -3530,24 +4587,37 @@
 
     var blocks = [];
     var collectedKeys = [];
+    var loreEntries = [];
     arr.forEach(function (entry) {
       if (!entry || typeof entry !== "object") return;
-      if (entry.disable === true || entry.enabled === false) return;
+      var isEnabled = entry.disable !== true && entry.enabled !== false;
       var content = String(entry.content || "").trim();
       if (!content) return;
       var title = String(entry.comment || entry.name || "").trim();
-      var keys = Array.isArray(entry.key) ? entry.key : (Array.isArray(entry.keys) ? entry.keys : []);
-      keys.forEach(function (k) {
+      var rawKeys = Array.isArray(entry.key) ? entry.key : (Array.isArray(entry.keys) ? entry.keys : []);
+      var entryKeys = [];
+      rawKeys.forEach(function (k) {
         var ks = String(k || "").trim();
-        if (ks && collectedKeys.length < 6 && collectedKeys.indexOf(ks) === -1) {
-          collectedKeys.push(ks);
+        if (ks) {
+          if (entryKeys.indexOf(ks) === -1) entryKeys.push(ks);
+          if (isEnabled && collectedKeys.length < 6 && collectedKeys.indexOf(ks) === -1) {
+            collectedKeys.push(ks);
+          }
         }
       });
-      if (!title && keys.length > 0) title = keys.slice(0, 3).join(" / ");
-      blocks.push(title ? ("【" + title + "】\n" + content) : content);
+      var resolvedTitle = title || (entryKeys.length > 0 ? entryKeys.slice(0, 3).join(" / ") : "世界词条");
+      loreEntries.push({
+        title: resolvedTitle,
+        keys: entryKeys,
+        content: content,
+        enabled: isEnabled
+      });
+      if (isEnabled) {
+        blocks.push(resolvedTitle ? ("【" + resolvedTitle + "】\n" + content) : content);
+      }
     });
 
-    return { text: blocks.join("\n\n"), keys: collectedKeys };
+    return { text: blocks.join("\n\n"), keys: collectedKeys, entries: loreEntries };
   }
 
   function parseImportedWorldbookJson(jsonStr, fallbackName) {
@@ -3597,12 +4667,13 @@
     var cardData = (obj.data && typeof obj.data === "object") ? obj.data : obj;
     var bookObj = cardData.character_book || obj.character_book || null;
     var entriesSource = obj.entries || (bookObj && bookObj.entries) || cardData.entries || null;
-    var stEntries = entriesSource ? extractSillyTavernEntriesText(entriesSource) : { text: "", keys: [] };
+    var stEntries = entriesSource ? extractSillyTavernEntriesText(entriesSource) : { text: "", keys: [], entries: [] };
 
     var name = String(cardData.name || (bookObj && bookObj.name) || obj.name || fallbackName || "").trim();
     var bgParts = [];
     if (cardData.scenario) bgParts.push("【场景设定】\n" + String(cardData.scenario).trim());
     if (cardData.description) bgParts.push("【世界/角色描述】\n" + String(cardData.description).trim());
+    // 保留合并后的背景兼容旧行为，同时保存带关键词 keys 的结构化 loreEntries
     if (stEntries.text) bgParts.push(stEntries.text);
     var worldSetting = bgParts.join("\n\n").trim();
 
@@ -3610,7 +4681,7 @@
     var coreRules = String(cardData.system_prompt || cardData.personality || obj.system_prompt || "").trim();
     var summary = String(cardData.creator_notes || obj.description || "").trim();
 
-    if (!worldSetting && !openingText && !coreRules) {
+    if (!worldSetting && !openingText && !coreRules && !(stEntries.entries && stEntries.entries.length)) {
       throw new Error("未识别到有效的世界书字段或酒馆 entries 内容，请检查 JSON 格式。");
     }
 
@@ -3635,6 +4706,7 @@
       openingText: openingText || ("你来到了「" + (name || "这个新世界") + "」，新的故事正等待开启。"),
       initialItems: [{ name: "随身行囊", count: 1 }],
       statFields: createDefaultWorldbookTemplate().statFields,
+      loreEntries: stEntries.entries || [],
       modules: { synthesis: Boolean(obj.modules && obj.modules.synthesis) }
     }, true);
   }
@@ -3711,6 +4783,11 @@
       synthToggle.checked = book.modules && typeof book.modules.synthesis === "boolean"
         ? book.modules.synthesis
         : false;
+    }
+
+    var loreEl = document.getElementById("wb-lore-entries");
+    if (loreEl) {
+      loreEl.value = formatLoreEntriesToText(book.loreEntries || []);
     }
 
     var itemsBox = document.getElementById("wb-items-editor");
@@ -3904,6 +4981,10 @@
     var synthesisEnabled = synthEl
       ? Boolean(synthEl.checked)
       : (existing ? isSynthesisEnabledForWorldbook(existing) : false);
+    var loreEl = document.getElementById("wb-lore-entries");
+    var loreEntries = loreEl
+      ? parseLoreEntriesFromText(loreEl.value)
+      : (existing && existing.loreEntries ? existing.loreEntries : []);
     var saved = saveWorldbookData({
       id: editId || undefined,
       builtin: existing ? existing.builtin : false,
@@ -3920,9 +5001,13 @@
       openingText: openingText,
       initialItems: initialItems,
       initialNpcs: existing ? existing.initialNpcs : [],
+      initialQuests: existing ? existing.initialQuests : [],
+      initialLocations: existing ? existing.initialLocations : [],
+      loreEntries: loreEntries,
       statFields: statFields,
       quickActions: quickActions,
       modules: { synthesis: synthesisEnabled },
+      coverUrl: existing ? (existing.coverUrl || "") : "",
       coverSvg: existing ? existing.coverSvg : ""
     });
 
@@ -5611,14 +6696,20 @@
       }
     });
 
+    var oocParsed = parseOocInput(cleanUserText, Boolean(options.ooc));
     var sceneObj = scene !== undefined ? scene : (gameState && gameState.scene);
     var fallbackPlace = (gameState && gameState.location) || "";
     var currentParts = [formatSceneStateLine(sceneObj, fallbackPlace)];
     if (options.retryReminder) {
       currentParts.push(String(options.retryReminder).trim());
     }
-    currentParts.push("【玩家本回合行动】" + cleanUserText);
-    currentParts.push(ACTION_ANCHOR_REQUIREMENTS);
+    if (oocParsed.isOoc) {
+      currentParts.push("【玩家的场外指令/导演说明（OOC，非剧中角色言行）】" + oocParsed.cleanText);
+      currentParts.push("【场外指令要求】这是玩家在剧本之外发给叙述者的场外指示。请严格按指令调整叙述或回答，绝不把这段话当成角色在剧中说的话或做的事，也不要推进游戏内时间（除非指令本身要求跳时间）。随后仍附 [STATE]。");
+    } else {
+      currentParts.push("【玩家本回合行动】" + cleanUserText);
+      currentParts.push(ACTION_ANCHOR_REQUIREMENTS);
+    }
     var currentMessageContent = currentParts.filter(Boolean).join("\n\n");
 
     function calcTotalChars(list) {
@@ -5858,22 +6949,23 @@
     };
   }
 
-  function applyStoryTurnResult(turnResult, userText) {
+  function applyStoryTurnResult(turnResult, userText, applyOpts) {
     if (turnResult && turnResult.refused) {
       // 连续拒绝时不修改任何数值、背包或记忆，仅记录标记 refused 的历史条目（发给模型时跳过）
       var refusedText = String(turnResult.rawReply || "").trim();
       gameState.history.push({ role: "ai", turn: gameState.turn + 1, text: refusedText, refused: true });
       return { refused: true, displayText: refusedText, turn: gameState.turn + 1 };
     }
-    var cleanedReply = parseAndApplyState(turnResult.rawReply, userText);
+    var cleanedReply = parseAndApplyState(turnResult.rawReply, userText, applyOpts);
     gameState.turn += 1;
     gameState.history.push({ role: "ai", turn: gameState.turn, text: cleanedReply });
     return { refused: false, displayText: cleanedReply, turn: gameState.turn };
   }
 
-  function buildSystemInstruction(wbOverride, stateOverride) {
+  function buildSystemInstruction(wbOverride, stateOverride, extraOptions) {
     var book = wbOverride || activeWorldbook || createBuiltinWorldbook();
     var st = stateOverride || gameState;
+    extraOptions = extraOptions || {};
     var synthEnabled = isSynthesisEnabledForWorldbook(book);
     var engineModifiers = {
       pro: "保持严谨细腻的推演风格，设定与因果逻辑自洽，多方势力博弈真实。",
@@ -5890,8 +6982,21 @@
     var invLines = (st.backpack || []).map(function (i) {
       return i.name + "x" + i.count;
     }).join("、") || "无";
-    var npcList = (Array.isArray(st.npcs) ? st.npcs : []).filter(Boolean);
+    var rawNpcList = Array.isArray(st.npcs) ? st.npcs : [];
+    var npcLineText = rawNpcList.map(formatNpcForPrompt).filter(Boolean).join("、");
+    var ongoingQuests = normalizeQuestList(st.quests).filter(function (q) { return q.status === "进行中"; });
+    var questLineText = ongoingQuests.map(function (q) {
+      return "[" + q.type + "]" + q.title + (q.progress ? ("(" + q.progress + ")") : "");
+    }).join("；");
+    var clockText = formatClockText(st.clock || normalizeClock(null, st.scene && st.scene.time));
     var summaryText = typeof st.storySummary === "string" ? st.storySummary.trim() : "";
+
+    var recentHist = extraOptions.recentHistory || (st && st.history) || [];
+    var loreInput = extraOptions.userText != null ? extraOptions.userText : "";
+    var triggeredLore = matchTriggeredLoreEntries(book.loreEntries, recentHist, loreInput, 3000);
+    var loreLines = triggeredLore.map(function (entry) {
+      return (entry.title ? ("- 【" + entry.title + "】") : "- ") + entry.content;
+    }).join("\n");
 
     var statLines = (book.statFields || []).map(function (f) {
       var val = st.stats && st.stats[f.key] !== undefined ? st.stats[f.key] : f.initialValue;
@@ -5904,7 +7009,7 @@
     var curTurn = Number(st.turn) || 1;
     var summaryHint = (curTurn >= 8 && curTurn % 8 === 0)
       ? ("【本回合摘要任务】当前已推进至第 " + curTurn + " 回合，请在 [STATE] 中额外附带 \"summary\": \"对目前为止全部剧情的累计摘要（300字以内）\"。")
-      : "可选字段 \"summary\"：每约 8 回合在 [STATE] 中附带对目前为止全部剧情的累计摘要（300字以内），用于长期连贯记忆。";
+      : "可选字段 \"summary\"：每约 8 回合在 [STATE] 中附带累计摘要（300字以内）。";
 
     var fictionPrinciple = synthEnabled
       ? "虚构叙事原则（必须严格遵守）：\n" +
@@ -5934,10 +7039,12 @@
         "6. 玩家输入若是对叙事者的指示（如「跳过这段」「换个场景」「OOC:…」），按指示调整。",
       isAdultModeEnabled(st) ? ADULT_CONTENT_PROMPT_BLOCK : SAFETY_BASELINE_PROMPT_LINE,
       "推演风格：" + (engineModifiers[(st.settings && st.settings.engine) || "pro"] || engineModifiers.pro),
-      "当前状态：地点=" + st.location + (statLines ? ("，" + statLines) : "") + "。",
+      "当前状态：时间=" + clockText + "，地点=" + st.location + (statLines ? ("，" + statLines) : "") + "。",
       (synthEnabled ? "当前背包：" : "当前随身物品：") + invLines,
-      npcList.length ? ("已知人物：" + npcList.join("、")) : "",
+      npcLineText ? ("已知人物：" + npcLineText) : "",
+      questLineText ? ("进行中任务：" + questLineText) : "",
       summaryText ? ("【前情摘要】\n" + summaryText) : "",
+      loreLines ? ("【触发的世界词条】\n" + loreLines) : "",
       memLines ? ("长期记忆库：\n" + memLines) : "",
       "格式规范："
     ];
@@ -5955,23 +7062,29 @@
       parts.push("1. 每次回复的最末尾都必须附上 [STATE: {...}]，即使本回合没有任何状态变化，也要附上（变化量填 0、数组填空），优先使用标准 JSON 格式：");
     }
 
-    parts.push('[STATE: {"success": true, "statDeltas": {"' + firstNumKey + '": 0}, "statSets": {}, "location": "", "consumed": [], "gained": [], "memory": "本回合值得记住的一句话事实或无", "scene": {"time": "第3天 傍晚", "place": "地点", "present": ["在场人物"], "playerDoing": "主角正在做的事", "pending": ["尚未了结的线索"], "lastPlayerAction": "玩家本回合行动"}}]');
+    parts.push('[STATE: {"success": true, "statDeltas": {"' + firstNumKey + '": 0}, "statSets": {}, "location": "", "timeAdvance": "2小时", "time": "", "consumed": [], "gained": [], "memory": "一句话事实或无", "npcUpdates": [{"name": "角色名", "affectionDelta": 5, "relation": "朋友", "role": "身份", "notes": "近况备注"}], "quests": [{"title": "任务名", "type": "支线", "status": "进行中", "progress": "当前进度"}], "locations": [{"name": "新地点", "desc": "地点简述", "connections": ["出发地点"]}], "suggestions": ["以我为主语的下一步行动1", "行动2", "行动3"], "scene": {"time": "第1天 傍晚", "place": "地点", "present": ["在场人物"], "playerDoing": "主角正在做的事", "pending": ["未了结线索"], "lastPlayerAction": "玩家行动"}}]');
     parts.push(
       (synthEnabled
-        ? "状态指令要求：statDeltas 填写数值字段的变化量（key 必须与当前状态括号前的英文 key 一致），statSets 填写需要修改的文本字段新值；若本回合合成成功或消耗了材料，success 设为 true，consumed 数组中必须逐一列出本次被消耗的原始背包物品名称（与当前背包名称保持一致，消耗多份可写\"物品名 x2\"或重复列出），gained 数组中列出合成产物或新获得物品；若合成失败（success 为 false）或未消耗物品，则 consumed 必须为 []（不扣除材料）。"
-        : "状态指令要求：statDeltas 填写数值字段的变化量（key 必须与当前状态括号前的英文 key 一致），statSets 填写需要修改的文本字段新值；若本回合获得或消耗了随身物品，在 gained / consumed 数组中逐一列出物品名称，未消耗或未获得则填 []。") +
-      "可选字段 \"scene\" 用于同步当前时间、地点、在场人物、主角正在做的事、未了结线索与上一回合玩家行动。" + summaryHint
+        ? "状态指令要求：statDeltas 填数值变化，statSets 填文本新值；消耗/获得物品填 consumed/gained，未合成或失败则 consumed=[]。"
+        : "状态指令要求：statDeltas 填数值变化，statSets 填文本新值；获得/消耗随身物品填 gained/consumed，无则填 []。") +
+      "可选字段说明：timeAdvance（经过时间如\"2小时\"/\"半天\"/\"1天\"）或 time（新时间文字）；npcUpdates（仅写本回合有变化或新登场的 NPC：name、affectionDelta/affection、relation、role、notes）；quests（新增或推进的任务：title、type 主线/支线、status 进行中/已完成/失败、progress）；locations（新发现地点及相连地点）；suggestions（3-4条以玩家第一人称「我」或祈使口吻写的下一步建议行动）；scene（当前场景快照）。" + summaryHint
     );
     parts.push(buildWritingStyleBlock(st, book));
     return parts.filter(Boolean).join("\n");
   }
 
   function fillAndSend(text) {
-    document.getElementById("action-input").value = text;
+    var input = document.getElementById("action-input");
+    if (input && input.value.trim()) {
+      handleSend(text, { preserveDraftInput: true });
+      return;
+    }
+    if (input) input.value = text;
     handleSend();
   }
 
-  async function handleSend(overridePrompt) {
+  async function handleSend(overridePrompt, overrideOpts) {
+    overrideOpts = overrideOpts || {};
     if (isSending) return;
     if (apiConfig.providerMode === "grok" && !isGrokPaired()) {
       showToast("请先在 设置 → AI 来源 里输入访问密码并点「配对/保存」", 4500);
@@ -5979,14 +7092,24 @@
       return;
     }
     var input = document.getElementById("action-input");
-    var userText = overridePrompt || input.value.trim();
-    if (!userText) return;
+    var rawInput = overridePrompt || (input ? input.value.trim() : "");
+    if (!rawInput) return;
 
-    if (!overridePrompt) {
-      input.value = "";
-      autoResizeTextarea(input);
-      appendUserBubble(userText);
-      gameState.history.push({ role: "user", text: userText });
+    var oocCheck = parseOocInput(rawInput, overrideOpts.isOoc !== undefined ? overrideOpts.isOoc : oocModeEnabled);
+    var userText = rawInput;
+    var bubbleDisplayText = oocCheck.isOoc ? oocCheck.cleanText : userText;
+
+    if (!overridePrompt || overrideOpts.preserveDraftInput) {
+      if (!overrideOpts.preserveDraftInput && input) {
+        input.value = "";
+        autoResizeTextarea(input);
+      }
+      appendUserBubble(bubbleDisplayText, oocCheck.isOoc);
+      gameState.history.push({ role: "user", text: bubbleDisplayText, ooc: oocCheck.isOoc });
+      if (!overrideOpts.preserveDraftInput && oocModeEnabled) {
+        oocModeEnabled = false;
+        syncOocUI();
+      }
       persistAutoSave();
     }
 
@@ -6044,11 +7167,11 @@
     }, 1000);
 
     try {
-      var storyMessages = buildStoryMessages(gameState.history, userText, gameState.scene);
+      var storyMessages = buildStoryMessages(gameState.history, bubbleDisplayText, gameState.scene, { ooc: oocCheck.isOoc });
       var turnResult = await runStoryTurnWithRefusalRetry({
         messages: storyMessages,
-        systemInstruction: buildSystemInstruction(),
-        userText: userText,
+        systemInstruction: buildSystemInstruction(null, null, { recentHistory: gameState.history, userText: bubbleDisplayText }),
+        userText: bubbleDisplayText,
         scene: gameState.scene,
         maxOutputTokens: getStoryMaxOutputTokens(gameState.settings && gameState.settings.length),
         timeoutMs: 180000,
@@ -6100,7 +7223,7 @@
         waitTimer = null;
       }
       loadingCard.remove();
-      var applied = applyStoryTurnResult(turnResult, userText);
+      var applied = applyStoryTurnResult(turnResult, bubbleDisplayText, { isOoc: oocCheck.isOoc });
       appendStoryCard(applied.turn, applied.displayText, true, { refused: applied.refused });
       syncUI();
       persistAutoSave();
@@ -6280,6 +7403,12 @@
       consumed: [],
       gained: [],
       memory: "",
+      timeAdvance: "",
+      time: "",
+      npcUpdates: null,
+      quests: null,
+      locations: null,
+      suggestions: null,
       scene: null,
       summary: ""
     };
@@ -6352,6 +7481,25 @@
         if (lowerMap.memory && !isEmptyItemToken(String(lowerMap.memory))) {
           result.memory = String(lowerMap.memory).trim();
         }
+        if (typeof lowerMap.timeadvance === "string" && lowerMap.timeadvance.trim() && !isEmptyItemToken(lowerMap.timeadvance)) {
+          result.timeAdvance = lowerMap.timeadvance.trim();
+        }
+        if (typeof lowerMap.time === "string" && lowerMap.time.trim() && !isEmptyItemToken(lowerMap.time)) {
+          result.time = lowerMap.time.trim();
+        }
+        if (Array.isArray(lowerMap.npcupdates)) {
+          result.npcUpdates = lowerMap.npcupdates;
+        }
+        if (Array.isArray(lowerMap.quests)) {
+          result.quests = lowerMap.quests;
+        }
+        if (Array.isArray(lowerMap.locations)) {
+          result.locations = lowerMap.locations;
+        }
+        var parsedSuggestions = normalizeSuggestionsList(lowerMap.suggestions);
+        if (parsedSuggestions) {
+          result.suggestions = parsedSuggestions;
+        }
         if (lowerMap.scene && typeof lowerMap.scene === "object" && !Array.isArray(lowerMap.scene)) {
           var rawSceneObj = lowerMap.scene;
           var parsedPresent = normalizeStringListField(rawSceneObj.present);
@@ -6414,6 +7562,7 @@
   }
 
   function isSynthesisCommand(userText) {
+    if (parseOocInput(userText).isOoc) return false;
     var t = toHalfWidth(userText || "");
     return /(?:合成|融合|炼成|融汇|组合|拼装|终极万物合成)/.test(t);
   }
@@ -6545,7 +7694,10 @@
     gameState.stats[key] = next;
   }
 
-  function parseAndApplyState(rawText, userText) {
+  function parseAndApplyState(rawText, userText, applyOpts) {
+    applyOpts = applyOpts || {};
+    var oocCheck = parseOocInput(userText, applyOpts.isOoc);
+    var isOoc = oocCheck.isOoc;
     var extracted = extractStateBlock(rawText);
     var displayText = extracted.displayText;
     // 若回复完全缺少 [STATE] 状态块：保留上一回合场景状态、数值、地点与背包等全部原样，不误判合成或扣减物品
@@ -6588,12 +7740,12 @@
 
     if (!explicitFailure) {
       var gainedList = parsedState.gained.slice();
-      if (synthEnabled && gainedList.length === 0 && synthInfo.hasTag && synthInfo.products.length > 0) {
+      if (synthEnabled && !isOoc && gainedList.length === 0 && synthInfo.hasTag && synthInfo.products.length > 0) {
         gainedList = synthInfo.products.slice();
       }
 
       var consumedList = parsedState.consumed.slice();
-      if (synthEnabled) {
+      if (synthEnabled && !isOoc) {
         var synthesisSucceeded = synthInfo.hasTag || parsedState.success === true || (isSynthesisCommand(userText) && gainedList.length > 0);
         if (consumedList.length === 0 && synthesisSucceeded && userText) {
           consumedList = extractMaterialsFromUserText(userText, gameState.backpack);
@@ -6612,23 +7764,57 @@
       });
     }
 
-    // 3. 场景状态与累计剧情摘要同步（字段缺失时保留上一回合的旧值）
+    // 3. 世界模拟字段更新（时钟、NPC、任务、地点、建议行动、场景快照、摘要；缺失或类型异常时保留旧值）
     var prevScene = normalizeSceneState(gameState.scene, gameState.location);
     var nextSceneInput = parsedState.scene;
+    var allowClockUpdate = (!isOoc) || doesOocRequestTimeJump(oocCheck.cleanText);
+    if (allowClockUpdate) {
+      gameState.clock = applyTimeUpdateToClock(
+        gameState.clock,
+        parsedState.timeAdvance,
+        parsedState.time,
+        nextSceneInput && nextSceneInput.time
+      );
+    }
+
+    if (Array.isArray(parsedState.npcUpdates) && parsedState.npcUpdates.length > 0) {
+      gameState.npcs = mergeNpcUpdates(gameState.npcs, parsedState.npcUpdates);
+    }
+    if (Array.isArray(parsedState.quests) && parsedState.quests.length > 0) {
+      gameState.quests = mergeQuestsUpdates(gameState.quests, parsedState.quests);
+    }
+
     var resolvedPlace = prevScene.place;
     if (nextSceneInput && nextSceneInput.place) {
       resolvedPlace = nextSceneInput.place;
     } else if (parsedState.location) {
       resolvedPlace = parsedState.location;
     }
+    if (resolvedPlace && !parsedState.location) {
+      gameState.location = resolvedPlace;
+    }
+    gameState.locations = mergeLocationUpdates(gameState.locations, parsedState.locations, resolvedPlace || gameState.location);
+
+    if (Array.isArray(parsedState.suggestions) && parsedState.suggestions.length > 0) {
+      gameState.suggestions = parsedState.suggestions.slice();
+    }
+
     var resolvedAction = prevScene.lastPlayerAction;
-    if (nextSceneInput && nextSceneInput.lastPlayerAction) {
-      resolvedAction = nextSceneInput.lastPlayerAction;
-    } else if (userText && String(userText).trim()) {
-      resolvedAction = String(userText).trim();
+    if (!isOoc) {
+      if (nextSceneInput && nextSceneInput.lastPlayerAction) {
+        resolvedAction = nextSceneInput.lastPlayerAction;
+      } else if (userText && String(userText).trim()) {
+        resolvedAction = String(userText).trim();
+      }
+    }
+    var resolvedSceneTime = prevScene.time;
+    if (nextSceneInput && nextSceneInput.time) {
+      resolvedSceneTime = nextSceneInput.time;
+    } else if (allowClockUpdate && (parsedState.time || parsedState.timeAdvance)) {
+      resolvedSceneTime = formatClockText(gameState.clock);
     }
     gameState.scene = {
-      time: (nextSceneInput && nextSceneInput.time) ? nextSceneInput.time : prevScene.time,
+      time: resolvedSceneTime,
       place: resolvedPlace,
       present: (nextSceneInput && nextSceneInput.present !== null) ? nextSceneInput.present : prevScene.present.slice(),
       playerDoing: (nextSceneInput && nextSceneInput.playerDoing) ? nextSceneInput.playerDoing : prevScene.playerDoing,
@@ -6642,11 +7828,21 @@
     return displayText;
   }
 
-  function appendUserBubble(text) {
+  function appendUserBubble(text, isOoc) {
     var stream = document.getElementById("story-stream");
     var div = document.createElement("div");
-    div.className = "user-bubble";
-    div.textContent = text;
+    div.className = "user-bubble" + (isOoc ? " ooc-bubble" : "");
+    if (isOoc) {
+      var badge = document.createElement("span");
+      badge.className = "ooc-badge";
+      badge.textContent = "OOC 场外";
+      var bodySpan = document.createElement("span");
+      bodySpan.textContent = text;
+      div.appendChild(badge);
+      div.appendChild(bodySpan);
+    } else {
+      div.textContent = text;
+    }
     stream.appendChild(div);
     stream.scrollTop = stream.scrollHeight;
   }
@@ -6806,7 +8002,7 @@
     var lastUser = gameState.history[gameState.history.length - 1];
     var actionText = lastUser ? lastUser.text : "继续推进当前场景";
     persistAutoSave();
-    handleSend(actionText);
+    handleSend(actionText, { isOoc: Boolean(lastUser && lastUser.ooc) });
   }
 
   async function runDeepMemoryEnhance() {
@@ -7006,6 +8202,10 @@
     window.confirmAdultMode = confirmAdultMode;
     window.cancelAdultMode = cancelAdultMode;
     window.switchMemTab = switchMemTab;
+    window.toggleOocMode = toggleOocMode;
+    window.openWorldSimPanel = openWorldSimPanel;
+    window.switchWorldSimTab = switchWorldSimTab;
+    window.selectMapLocation = selectMapLocation;
     window.filterMemories = filterMemories;
     window.addMemoryItem = addMemoryItem;
     window.toggleAutoEnhance = toggleAutoEnhance;
@@ -7074,12 +8274,34 @@
       BUILTIN_WORLDBOOK_IDS: BUILTIN_WORLDBOOK_IDS,
       isBuiltinWorldbookId: isBuiltinWorldbookId,
       isSynthesisEnabledForWorldbook: isSynthesisEnabledForWorldbook,
+      isSynthesisCommand: isSynthesisCommand,
+      createDefaultClock: createDefaultClock,
+      normalizeClock: normalizeClock,
+      formatClockText: formatClockText,
+      formatClockDisplay: formatClockDisplay,
+      parseTimeAdvanceSlots: parseTimeAdvanceSlots,
+      applyTimeUpdateToClock: applyTimeUpdateToClock,
+      normalizeNpcList: normalizeNpcList,
+      mergeNpcUpdates: mergeNpcUpdates,
+      normalizeQuestList: normalizeQuestList,
+      mergeQuestsUpdates: mergeQuestsUpdates,
+      normalizeLocationsList: normalizeLocationsList,
+      mergeLocationUpdates: mergeLocationUpdates,
+      normalizeSuggestionsList: normalizeSuggestionsList,
+      normalizeLoreEntriesList: normalizeLoreEntriesList,
+      parseLoreEntriesFromText: parseLoreEntriesFromText,
+      formatLoreEntriesToText: formatLoreEntriesToText,
+      matchTriggeredLoreEntries: matchTriggeredLoreEntries,
+      parseOocInput: parseOocInput,
+      doesOocRequestTimeJump: doesOocRequestTimeJump,
+      toggleOocMode: toggleOocMode,
       createAllBuiltinWorldbooks: createAllBuiltinWorldbooks,
       createXianxiaWorldbook: createXianxiaWorldbook,
       createFantasyWorldbook: createFantasyWorldbook,
       createCyberpunkWorldbook: createCyberpunkWorldbook,
       createCampusWorldbook: createCampusWorldbook,
       createApocalypseWorldbook: createApocalypseWorldbook,
+      getWorldbookCoverUrl: getWorldbookCoverUrl,
       getWorldbookCoverSvg: getWorldbookCoverSvg,
       safeStore: safeStore,
       clearMemoryStore: function () {
