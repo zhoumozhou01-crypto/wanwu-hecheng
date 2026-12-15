@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0E1116">
   <title>万物合成 · 世界书库</title>
-  <link rel="stylesheet" href="style.css?v=1.12.0">
+  <link rel="stylesheet" href="style.css?v=1.13.0">
 </head>
 
 <body>
@@ -91,7 +91,7 @@
       </div>
 
       <div class="drawer-footer-meta" style="margin-top:20px;">
-        <span id="lobby-version-label">当前版本 v1.12.0</span>
+        <span id="lobby-version-label">当前版本 v1.13.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </div>
@@ -221,7 +221,7 @@
         返回世界书大厅</button>
 
       <div class="drawer-footer-meta">
-        <span id="drawer-version-label">当前版本 v1.12.0</span>
+        <span id="drawer-version-label">当前版本 v1.13.0</span>
         <button class="secondary-btn" type="button" onclick="checkForUpdates(true)">检查更新</button>
       </div>
     </aside>
@@ -420,14 +420,6 @@
           </select>
 
           <div style="margin-top:8px;">
-            <div class="section-label" style="margin:6px 0 4px;">🎨 AI 画图默认画风</div>
-            <select id="grok-image-style-select" class="field-input" onchange="onImageStyleSelectChange()">
-              <option value="anime">二次元插画（NovelAI · 推荐）</option>
-              <option value="realistic">写实摄影（Grok · 仅限非露骨内容）</option>
-            </select>
-          </div>
-
-          <div style="margin-top:8px;">
             <div class="section-label" style="margin:6px 0 4px;">⏱️ Grok 首字节超时（秒，最小 90 秒）</div>
             <input id="grok-first-byte-timeout-sec" type="number" min="90" max="300" step="5" class="field-input"
               value="120" oninput="onGrokTimeoutChange()" onchange="onGrokTimeoutCommit()">
@@ -548,6 +540,49 @@
             </div>
             <p class="helper-text">支持任何兼容 OpenAI <code>/chat/completions</code> 协议的接口（需接口支持浏览器跨域 CORS）。</p>
           </div>
+        </div>
+
+        <!-- AI 画图设置（默认画风、画图来源与手机直连密钥） -->
+        <div id="image-settings-panel" class="settings-card">
+          <div class="section-label" style="margin-top:0;">🎨 AI 画图默认画风</div>
+          <select id="grok-image-style-select" class="field-input" onchange="onImageStyleSelectChange()">
+            <option value="anime">二次元插画（NovelAI · 推荐）</option>
+            <option value="realistic">写实摄影（Grok · 仅限非露骨内容）</option>
+          </select>
+
+          <div class="section-label" style="margin:10px 0 6px;">🖼️ 画图来源</div>
+          <div class="seg-row seg-row-3" role="radiogroup" aria-label="画图来源">
+            <button class="seg-btn" type="button" id="img-src-gateway" onclick="setImageSource('gateway')">电脑网关</button>
+            <button class="seg-btn" type="button" id="img-src-direct" onclick="setImageSource('direct')">手机直连</button>
+            <button class="seg-btn active" type="button" id="img-src-auto" onclick="setImageSource('auto')">自动（网关不通时用直连）</button>
+          </div>
+          <p class="helper-text" style="margin-top:-6px;margin-bottom:10px;">
+            默认「自动」：优先使用电脑网关；当网关未配对、电脑离线、连接中断或网络失败时，若已填写直连密钥则自动改用手机直连。
+          </p>
+
+          <div class="section-label" style="margin:10px 0 6px;">📱 画图密钥（手机直连）</div>
+          <input id="image-direct-url" class="field-input" value="https://create.suanbohe.com/api"
+            placeholder="接口地址（默认 https://create.suanbohe.com/api）"
+            oninput="onImageDirectInput()" onchange="onImageDirectInput()" autocomplete="off" spellcheck="false">
+          <div class="key-input-wrap">
+            <input id="image-direct-key" type="password" class="field-input"
+              placeholder="输入画图密钥（仅保存在本机浏览器）"
+              oninput="onImageDirectInput()" onchange="onImageDirectInput()" autocomplete="off" spellcheck="false">
+            <button id="toggle-image-direct-key-btn" type="button" class="secondary-btn"
+              onclick="toggleKeyVisibility('image-direct-key', this)">显示</button>
+          </div>
+          <input id="image-direct-model" class="field-input" value="nai-diffusion-4-5-full"
+            placeholder="模型名称（默认 nai-diffusion-4-5-full）"
+            oninput="onImageDirectInput()" onchange="onImageDirectInput()" autocomplete="off" spellcheck="false">
+          <div class="btn-row" style="margin-bottom:8px;">
+            <button id="image-direct-save-btn" type="button" class="primary-btn" onclick="saveImageDirectConfigFromUi()">保存设置</button>
+            <button id="image-direct-test-btn" type="button" class="secondary-btn" onclick="testImageDirectConnection()">测试画图密钥</button>
+            <button id="image-direct-clear-btn" type="button" class="danger-btn" onclick="clearImageDirectKey()">清除密钥</button>
+          </div>
+          <div id="image-direct-test-result" class="grok-test-result" style="display:none;"></div>
+          <p class="helper-text">
+            画图接口地址、密钥与模型仅保存在当前手机浏览器的 <code>localStorage</code>（<code>synth_image_direct_config</code>）中，绝不会发送给电脑网关或写入仓库。
+          </p>
         </div>
 
         <div class="section-label">选择推演风格引擎</div>
@@ -919,7 +954,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1.12.0"></script>
+  <script src="app.js?v=1.13.0"></script>
 </body>
 
 </html>

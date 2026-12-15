@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.12.0";
+  var APP_VERSION = "1.13.0";
   var VERSION_STORAGE_KEY = "synth_earth_app_version";
   var HEADER_COLLAPSED_STORAGE_KEY = "synth_earth_header_collapsed";
   var FULLSCREEN_PREF_STORAGE_KEY = "synth_earth_fullscreen_pref";
@@ -10,6 +10,10 @@
   var GROK_PASSWORD_STORAGE_KEY = "synth_grok_password";
   var GROK_PAIRED_STORAGE_KEY = "synth_grok_paired";
   var GROK_ENDPOINT_STORAGE_KEY = "synth_grok_endpoint";
+  var IMAGE_DIRECT_CONFIG_STORAGE_KEY = "synth_image_direct_config";
+  var DEFAULT_IMAGE_DIRECT_URL = "https://create.suanbohe.com/api";
+  var DEFAULT_IMAGE_DIRECT_MODEL = "nai-diffusion-4-5-full";
+  var DEFAULT_IMAGE_SOURCE = "auto";
   var WORLDBOOKS_STORAGE_KEY = "synth_earth_worldbooks";
   var WORLDBOOKS_V15_SEEDED_KEY = "synth_earth_v15_worlds_seeded";
   var PERSONAS_STORAGE_KEY = "synth_earth_personas";
@@ -1791,6 +1795,12 @@
   var activeWorldbook = worldbooks[0];
   var gameState = createDefaultGameState(activeWorldbook);
   var apiConfig = createDefaultApiConfig();
+  var imageDirectConfig = {
+    source: DEFAULT_IMAGE_SOURCE,
+    baseUrl: DEFAULT_IMAGE_DIRECT_URL,
+    apiKey: "",
+    model: DEFAULT_IMAGE_DIRECT_MODEL
+  };
   var currentMemFilter = "全部";
   var isSending = false;
   var pendingUpdateVersion = "";
@@ -2701,6 +2711,22 @@
     if (grokImgStyleEl) {
       grokImgStyleEl.value = apiConfig.imageStyle === "realistic" ? "realistic" : "anime";
     }
+    var imgDirectUrlEl = document.getElementById("image-direct-url");
+    var imgDirectKeyEl = document.getElementById("image-direct-key");
+    var imgDirectModelEl = document.getElementById("image-direct-model");
+    if (
+      (imgDirectUrlEl && ((imgDirectUrlEl.dataset && imgDirectUrlEl.dataset.synced === "1") || imgDirectUrlEl.tagName === "INPUT" || String(imgDirectUrlEl.value || "").trim())) ||
+      (imgDirectKeyEl && ((imgDirectKeyEl.dataset && imgDirectKeyEl.dataset.synced === "1") || imgDirectKeyEl.tagName === "INPUT" || String(imgDirectKeyEl.value || "").trim())) ||
+      (imgDirectModelEl && ((imgDirectModelEl.dataset && imgDirectModelEl.dataset.synced === "1") || imgDirectModelEl.tagName === "INPUT" || String(imgDirectModelEl.value || "").trim()))
+    ) {
+      var curDirect = getImageDirectConfig();
+      persistImageDirectConfig({
+        source: curDirect.source,
+        baseUrl: imgDirectUrlEl ? imgDirectUrlEl.value : curDirect.baseUrl,
+        apiKey: imgDirectKeyEl ? imgDirectKeyEl.value : curDirect.apiKey,
+        model: imgDirectModelEl ? imgDirectModelEl.value : curDirect.model
+      });
+    }
     var grokTimeEl = document.getElementById("grok-first-byte-timeout-sec");
     if (gKeyEl) apiConfig.geminiKey = gKeyEl.value.trim();
     if (gSelEl && gSelEl.value !== "__custom__") apiConfig.geminiModel = gSelEl.value;
@@ -3555,10 +3581,27 @@
     if (grokImgStyleEl) {
       grokImgStyleEl.value = apiConfig.imageStyle === "realistic" ? "realistic" : "anime";
     }
+    var imgDirectUrlEl = document.getElementById("image-direct-url");
+    var imgDirectKeyEl = document.getElementById("image-direct-key");
+    var imgDirectModelEl = document.getElementById("image-direct-model");
+    if (
+      (imgDirectUrlEl && ((imgDirectUrlEl.dataset && imgDirectUrlEl.dataset.synced === "1") || imgDirectUrlEl.tagName === "INPUT" || String(imgDirectUrlEl.value || "").trim())) ||
+      (imgDirectKeyEl && ((imgDirectKeyEl.dataset && imgDirectKeyEl.dataset.synced === "1") || imgDirectKeyEl.tagName === "INPUT" || String(imgDirectKeyEl.value || "").trim())) ||
+      (imgDirectModelEl && ((imgDirectModelEl.dataset && imgDirectModelEl.dataset.synced === "1") || imgDirectModelEl.tagName === "INPUT" || String(imgDirectModelEl.value || "").trim()))
+    ) {
+      var curDirect = getImageDirectConfig();
+      persistImageDirectConfig({
+        source: curDirect.source,
+        baseUrl: imgDirectUrlEl ? imgDirectUrlEl.value : curDirect.baseUrl,
+        apiKey: imgDirectKeyEl ? imgDirectKeyEl.value : curDirect.apiKey,
+        model: imgDirectModelEl ? imgDirectModelEl.value : curDirect.model
+      });
+    }
     var grokTimeEl = document.getElementById("grok-first-byte-timeout-sec");
     if (grokTimeEl) grokTimeEl.value = String(getGrokFirstByteTimeoutSec());
     renderGrokModelSelect();
     renderGrokStatusRow();
+    syncImageSettingsUI();
 
     // 接口模式切换按钮（Gemini / OpenAI）
     var gBtn = document.getElementById("mode-gemini-btn");
@@ -10767,15 +10810,19 @@
     return "scene:" + scope + ":" + (historyIndex === -1 ? "opening" : ("turn_" + historyIndex));
   }
 
-  var CLIENT_IMAGE_MINOR_RE = /\b(?:lolis?|shotas?|child(?:ren)?|kids?|underage|young[- ]looking|toddler|minors?|teens?|teenagers?|preteen|juvenile)\b|萝莉|正太|幼女|幼童|小孩|儿童|未成年|小学生|幼态/i;
-  var CLIENT_IMAGE_NONCONSENSUAL_RE = /\b(?:rape|raped|forced|non[- ]consensual|sleeping|unconscious|drugged)\b|强奸|强迫|迷奸|昏睡|昏迷|下药|非自愿/i;
-  var CLIENT_IMAGE_REALPERSON_RE = /\b(?:real[- ]?person|celebrity|photorealistic[- ]celebrity)\b|真实人物|真人|明星|名人/i;
-  var CLIENT_IMAGE_EXPLICIT_RE = /\b(?:nsfw|nude|nudity|naked|sex|sexual|nipples?|areola|pussy|vagina|penis|cock|dick|cum|hentai|porn|explicit|erotic|topless|bottomless|undress(?:ed|ing)?|ahegao|spread[- ]legs)\b/gi;
+  var CLIENT_IMAGE_MINOR_RE = /\b(?:lolis?|shotas?|child(?:ren)?|kids?|underage|young[- ]looking|toddler|minors?|teens?|teenagers?|preteen|juvenile|schoolgirls?|schoolboys?|little[- ]girls?|little[- ]boys?|middle[- ]school|high[- ]school|elementary|infant)\b|萝莉|正太|幼女|幼童|小孩|儿童|未成年|小学生|初中生|高中生|中学生|女童|男童|童颜|幼齿|幼态|年幼/i;
+  var CLIENT_IMAGE_NONCONSENSUAL_RE = /\b(?:rape|raped|forced|non[- ]consensual|sleeping|unconscious|drugged|coerced|assault|molest|incest|bestiality|zoophilia)\b|强奸|强迫|迷奸|昏睡|昏迷|下药|非自愿|胁迫|强暴|轮奸|猥亵|侵犯|乱伦/i;
+  var CLIENT_IMAGE_REALPERSON_RE = /\b(?:real[- ]?person|real[- ]?life|celebrity|celebrities|photorealistic[- ]celebrity|deepfake)\b|真实人物|真人|明星|名人|真实人脸|换脸/i;
+  var CLIENT_IMAGE_EXPLICIT_RE = /\b(?:nsfw|nude|nudity|naked|sex|sexual|nipples?|areola|pussy|vagina|penis|cock|dick|cum|hentai|porn|explicit|erotic|topless|bottomless|undress(?:ed|ing)?|ahegao|spread[- ]legs|genitals?|orgasm|masturbat(?:e|ion)|fellatio|blowjob|cunnilingus|bdsm|bondage)\b|裸体|裸露|色情|性爱|性交|做爱|交配|自慰|高潮|口交|肛交|乳头|乳晕|下体|阴部|露骨|成人内容/gi;
+  var CLIENT_IMAGE_EXPLICIT_CHECK_RE = /\b(?:nsfw|nude|nudity|naked|sex|sexual|nipples?|areola|pussy|vagina|penis|cock|dick|cum|hentai|porn|explicit|erotic|topless|bottomless|undress(?:ed|ing)?|ahegao|spread[- ]legs|genitals?|orgasm|masturbat(?:e|ion)|fellatio|blowjob|cunnilingus|bdsm|bondage)\b|裸体|裸露|色情|性爱|性交|做爱|交配|自慰|高潮|口交|肛交|乳头|乳晕|下体|阴部|露骨|成人内容/i;
 
   function checkClientImageTagSafety(tagsText, isAdult) {
     var text = String(tagsText || "");
     if (CLIENT_IMAGE_MINOR_RE.test(text) || CLIENT_IMAGE_NONCONSENSUAL_RE.test(text) || CLIENT_IMAGE_REALPERSON_RE.test(text)) {
       return { ok: false, message: "内容被拒绝：严禁生成涉及未成年人、非自愿或真实人物的画面" };
+    }
+    if (!isAdult && CLIENT_IMAGE_EXPLICIT_CHECK_RE.test(text)) {
+      return { ok: false, message: "内容被拒绝：未开启成人模式时仅允许生成全年龄安全内容" };
     }
     return { ok: true, adult: Boolean(isAdult) };
   }
@@ -10835,7 +10882,7 @@
     return parts.join(", ");
   }
 
-  function buildSceneFallbackTags(sceneText, st) {
+  function buildSceneFallbackTags(sceneText, st, isAdultOverride) {
     var parts = ["scenery", "cinematic composition", "detailed background", "atmospheric lighting", "adult", "mature"];
     var full = String(sceneText || "") + " " + ((st && st.location) || "");
     if (/夜|晚|月|星|深夜|傍晚/i.test(full)) parts.push("night", "moonlight");
@@ -10846,7 +10893,8 @@
     if (st && st.persona && st.persona.name) {
       parts.push(/女/.test(st.persona.gender || "") ? "1girl" : "1boy");
     }
-    if (!isAdultModeEnabled(st)) {
+    var adultOn = typeof isAdultOverride === "boolean" ? isAdultOverride : isAdultModeEnabled(st);
+    if (!adultOn) {
       parts.push("safe", "clothed");
     }
     return parts.join(", ");
@@ -10875,7 +10923,9 @@
           "3. 严禁出现未成年/幼态、非自愿、真实人物或裸露色情标签。",
         messages: [{ role: "user", content: desc }],
         maxOutputTokens: 220,
-        timeoutMs: 45000
+        timeoutMs: 45000,
+        skipSessionModelUpdate: true,
+        silentSwitchToast: true
       });
       var sanitized = sanitizeDanbooruTags(raw, false, true);
       if (sanitized && checkClientImageTagSafety(sanitized, false).ok) {
@@ -10926,7 +10976,9 @@
         system: sysRule,
         messages: [{ role: "user", content: userMsg }],
         maxOutputTokens: 280,
-        timeoutMs: 60000
+        timeoutMs: 60000,
+        skipSessionModelUpdate: true,
+        silentSwitchToast: true
       });
       var sanitized = sanitizeDanbooruTags(raw, adultOn, false);
       if (sanitized) {
@@ -10939,7 +10991,7 @@
     } catch (e) {
       if (e && e.message && e.message.indexOf("内容被拒绝") === 0) throw e;
     }
-    return buildSceneFallbackTags(cleanedScene, st);
+    return buildSceneFallbackTags(cleanedScene, st, adultOn);
   }
 
   function formatGatewayImageError(status, code, serverMsg) {
@@ -11026,11 +11078,526 @@
     return imgUrl;
   }
 
+  // ========== v1.13.0：手机直连画图设置、调用与自动回退 ==========
+  var DIRECT_IMAGE_SAFETY_NEG_BASE = "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, loli, shota, child, minor, underage, toddler, young, teen, schoolgirl, schoolboy, non-consensual, rape, forced, unconscious, drugged, real person, celebrity";
+  var DIRECT_IMAGE_SAFE_NEG_PREFIX = "nsfw, nude, naked, nipples, explicit, sex, sexual, porn, hentai, erotic, ";
+
+  function normalizeImageSource(source) {
+    var s = String(source || "").trim().toLowerCase();
+    if (s === "gateway" || s === "direct" || s === "auto") return s;
+    return DEFAULT_IMAGE_SOURCE;
+  }
+
+  function normalizeImageDirectUrl(url) {
+    var clean = String(url || "").trim().replace(/\/+$/, "");
+    return clean || DEFAULT_IMAGE_DIRECT_URL;
+  }
+
+  function createDefaultImageDirectConfig() {
+    return {
+      source: DEFAULT_IMAGE_SOURCE,
+      baseUrl: DEFAULT_IMAGE_DIRECT_URL,
+      apiKey: "",
+      model: DEFAULT_IMAGE_DIRECT_MODEL
+    };
+  }
+
+  function loadImageDirectConfig() {
+    var def = createDefaultImageDirectConfig();
+    var raw = safeStore.get(IMAGE_DIRECT_CONFIG_STORAGE_KEY);
+    if (raw) {
+      try {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          imageDirectConfig = {
+            source: normalizeImageSource(parsed.source),
+            baseUrl: normalizeImageDirectUrl(parsed.baseUrl),
+            apiKey: String(parsed.apiKey || "").trim(),
+            model: String(parsed.model || "").trim() || DEFAULT_IMAGE_DIRECT_MODEL
+          };
+          return imageDirectConfig;
+        }
+      } catch (e) {}
+    }
+    imageDirectConfig = def;
+    return imageDirectConfig;
+  }
+
+  function getImageDirectConfig() {
+    if (safeStore.get(IMAGE_DIRECT_CONFIG_STORAGE_KEY)) {
+      return loadImageDirectConfig();
+    }
+    return {
+      source: normalizeImageSource(imageDirectConfig.source),
+      baseUrl: normalizeImageDirectUrl(imageDirectConfig.baseUrl),
+      apiKey: String(imageDirectConfig.apiKey || "").trim(),
+      model: String(imageDirectConfig.model || "").trim() || DEFAULT_IMAGE_DIRECT_MODEL
+    };
+  }
+
+  function persistImageDirectConfig(cfg) {
+    var next = {
+      source: normalizeImageSource(cfg && cfg.source),
+      baseUrl: normalizeImageDirectUrl(cfg && cfg.baseUrl),
+      apiKey: String((cfg && cfg.apiKey) || "").trim(),
+      model: String((cfg && cfg.model) || "").trim() || DEFAULT_IMAGE_DIRECT_MODEL
+    };
+    imageDirectConfig = next;
+    safeStore.set(IMAGE_DIRECT_CONFIG_STORAGE_KEY, JSON.stringify(next));
+    return imageDirectConfig;
+  }
+
+  function setImageDirectConfig(nextCfg) {
+    return persistImageDirectConfig(Object.assign({}, getImageDirectConfig(), nextCfg || {}));
+  }
+
+  function syncImageSettingsUI() {
+    if (typeof document === "undefined") return;
+    var cfg = getImageDirectConfig();
+    var styleEl = document.getElementById("grok-image-style-select");
+    if (styleEl) {
+      styleEl.value = apiConfig.imageStyle === "realistic" ? "realistic" : "anime";
+    }
+    var srcGateway = document.getElementById("img-src-gateway");
+    var srcDirect = document.getElementById("img-src-direct");
+    var srcAuto = document.getElementById("img-src-auto");
+    if (srcGateway) srcGateway.classList.toggle("active", cfg.source === "gateway");
+    if (srcDirect) srcDirect.classList.toggle("active", cfg.source === "direct");
+    if (srcAuto) srcAuto.classList.toggle("active", cfg.source === "auto");
+
+    var urlEl = document.getElementById("image-direct-url");
+    var keyEl = document.getElementById("image-direct-key");
+    var modelEl = document.getElementById("image-direct-model");
+    if (urlEl) {
+      if (document.activeElement !== urlEl) urlEl.value = cfg.baseUrl || DEFAULT_IMAGE_DIRECT_URL;
+      if (urlEl.dataset) urlEl.dataset.synced = "1";
+    }
+    if (keyEl) {
+      if (document.activeElement !== keyEl) keyEl.value = cfg.apiKey || "";
+      if (keyEl.dataset) keyEl.dataset.synced = "1";
+    }
+    if (modelEl) {
+      if (document.activeElement !== modelEl) modelEl.value = cfg.model || DEFAULT_IMAGE_DIRECT_MODEL;
+      if (modelEl.dataset) modelEl.dataset.synced = "1";
+    }
+  }
+
+  function hasLiveImageDirectDomInputs() {
+    if (typeof document === "undefined") return false;
+    var urlEl = document.getElementById("image-direct-url");
+    var keyEl = document.getElementById("image-direct-key");
+    var modelEl = document.getElementById("image-direct-model");
+    return Boolean(
+      (urlEl && ((urlEl.dataset && urlEl.dataset.synced === "1") || urlEl.tagName === "INPUT" || String(urlEl.value || "").trim())) ||
+      (keyEl && ((keyEl.dataset && keyEl.dataset.synced === "1") || keyEl.tagName === "INPUT" || String(keyEl.value || "").trim())) ||
+      (modelEl && ((modelEl.dataset && modelEl.dataset.synced === "1") || modelEl.tagName === "INPUT" || String(modelEl.value || "").trim()))
+    );
+  }
+
+  function setImageSource(source) {
+    var base = hasLiveImageDirectDomInputs() ? readImageDirectInputsFromDom() : getImageDirectConfig();
+    var next = persistImageDirectConfig(Object.assign({}, base, { source: source }));
+    syncImageSettingsUI();
+    var labels = {
+      gateway: "电脑网关",
+      direct: "手机直连",
+      auto: "自动（网关不通时用直连）"
+    };
+    showToast("画图来源已设为：" + (labels[next.source] || "自动"));
+    return next;
+  }
+
+  function readImageDirectInputsFromDom() {
+    var cur = getImageDirectConfig();
+    if (typeof document === "undefined") return cur;
+    var urlEl = document.getElementById("image-direct-url");
+    var keyEl = document.getElementById("image-direct-key");
+    var modelEl = document.getElementById("image-direct-model");
+    return {
+      source: cur.source,
+      baseUrl: urlEl ? normalizeImageDirectUrl(urlEl.value) : cur.baseUrl,
+      apiKey: keyEl ? String(keyEl.value || "").trim() : cur.apiKey,
+      model: modelEl ? (String(modelEl.value || "").trim() || DEFAULT_IMAGE_DIRECT_MODEL) : cur.model
+    };
+  }
+
+  function onImageDirectInput() {
+    return persistImageDirectConfig(readImageDirectInputsFromDom());
+  }
+
+  function saveImageDirectConfigFromUi() {
+    var saved = persistImageDirectConfig(readImageDirectInputsFromDom());
+    syncImageSettingsUI();
+    showToast("已保存画图设置（仅保存在本机浏览器）");
+    return saved;
+  }
+
+  function setImageDirectTestResult(msg, type) {
+    if (typeof document === "undefined") return;
+    var el = document.getElementById("image-direct-test-result");
+    if (!el) return;
+    if (!msg) {
+      el.style.display = "none";
+      el.textContent = "";
+      return;
+    }
+    el.style.display = "block";
+    el.className = "grok-test-result " + (type || "pending");
+    el.textContent = msg;
+  }
+
+  function clearImageDirectKey() {
+    var saved = setImageDirectConfig({ apiKey: "" });
+    if (typeof document !== "undefined") {
+      var keyEl = document.getElementById("image-direct-key");
+      if (keyEl) keyEl.value = "";
+      setImageDirectTestResult("", "");
+    }
+    showToast("已清除本地画图密钥");
+    return saved;
+  }
+
+  function formatDirectImageError(status, errData, rawText) {
+    var errObj = (errData && errData.error && typeof errData.error === "object") ? errData.error : {};
+    var code = String(errObj.code || (errData && errData.code) || "").toLowerCase();
+    var msg = String(errObj.message || (errData && errData.message) || (errData && errData.detail) || rawText || "").trim();
+    var combined = (code + " " + msg).toLowerCase();
+
+    if (status === 401 || status === 403 || /invalid.*key|unauthorized|forbidden|authentication|incorrect api key|invalid token|密钥/.test(combined)) {
+      return "画图密钥错误或无权限（" + (status || 401) + "），请在设置里检查「画图密钥（手机直连）」";
+    }
+    if (status === 402 || /insufficient|quota|balance|credit|billing|payment|余额|额度/.test(combined)) {
+      return "画图服务额度不足（" + (status || 402) + "），请检查账户余额";
+    }
+    if (status === 429 || /rate.?limit|too many|frequent|频繁/.test(combined)) {
+      return "画图请求太频繁（" + (status || 429) + "），请稍等几秒再试";
+    }
+    if (/safety|policy|content|blocked|violation|moderat|nsfw|违禁|拒绝/.test(combined)) {
+      return "画图服务拒绝生成：" + (msg || "内容不符合安全策略");
+    }
+    return "直连画图失败（状态码 " + (status || "未知") + "）：" + (msg || "请检查接口地址或模型配置");
+  }
+
+  function detectImageMimeFromBase64(b64) {
+    var s = String(b64 || "").trim();
+    if (s.indexOf("/9j/") === 0) return "image/jpeg";
+    if (s.indexOf("UklGR") === 0) return "image/webp";
+    if (s.indexOf("R0lGOD") === 0) return "image/gif";
+    return "image/png";
+  }
+
+  function arrayBufferToBase64(buf) {
+    var bytes = new Uint8Array(buf);
+    if (typeof Buffer !== "undefined") {
+      return Buffer.from(bytes).toString("base64");
+    }
+    var chunks = [];
+    var chunkSize = 0x8000;
+    for (var i = 0; i < bytes.length; i += chunkSize) {
+      chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize)));
+    }
+    return btoa(chunks.join(""));
+  }
+
+  async function fetchImageUrlAsDataUrl(imageUrl) {
+    var res;
+    try {
+      res = await fetch(imageUrl, { method: "GET", mode: "cors" });
+    } catch (netErr) {
+      if (netErr && netErr.name === "AbortError") throw netErr;
+      var corsErr = new Error("图片地址跨域不允许读取或网络失败，无法保存为本地图片（请更换支持跨域或返回 base64 的画图接口）");
+      corsErr.code = "DIRECT_IMAGE_URL_CORS";
+      throw corsErr;
+    }
+    if (!res || !res.ok) {
+      throw new Error("下载生成的图片失败（状态码 " + (res ? res.status : "未知") + "）");
+    }
+    var headerMime = getResponseHeader(res, "content-type").split(";")[0].trim().toLowerCase();
+    var mime = (headerMime && headerMime.indexOf("image/") === 0) ? headerMime : "image/png";
+
+    if (typeof res.arrayBuffer === "function") {
+      var ab = await res.arrayBuffer();
+      var b64 = arrayBufferToBase64(ab);
+      if (!b64) throw new Error("画图接口返回格式异常，下载到的图片为空");
+      if (mime === "image/png") mime = detectImageMimeFromBase64(b64);
+      return "data:" + mime + ";base64," + b64;
+    }
+    if (typeof res.blob === "function") {
+      var blob = await res.blob();
+      if (blob && typeof blob.arrayBuffer === "function") {
+        var ab2 = await blob.arrayBuffer();
+        var b642 = arrayBufferToBase64(ab2);
+        if (!b642) throw new Error("画图接口返回格式异常，下载到的图片为空");
+        var blobMime = (blob.type && blob.type.indexOf("image/") === 0) ? blob.type : detectImageMimeFromBase64(b642);
+        return "data:" + blobMime + ";base64," + b642;
+      }
+      if (typeof FileReader !== "undefined") {
+        return await new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onload = function () { resolve(String(reader.result || "")); };
+          reader.onerror = function () { reject(new Error("读取图片数据失败")); };
+          reader.readAsDataURL(blob);
+        });
+      }
+    }
+    throw new Error("当前运行环境不支持读取下载的图片数据");
+  }
+
+  async function parseDirectImageJson(res) {
+    var rawText = "";
+    try {
+      if (res && typeof res.text === "function") {
+        rawText = await res.text();
+      } else if (res && typeof res.json === "function") {
+        var directObj = await res.json();
+        return { data: directObj, rawText: JSON.stringify(directObj || {}) };
+      }
+    } catch (e) {
+      return { data: null, rawText: "" };
+    }
+    var trimmed = String(rawText || "").trim();
+    if (!trimmed) return { data: null, rawText: "" };
+    try {
+      var parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === "object") {
+        return { data: parsed, rawText: trimmed };
+      }
+    } catch (e2) {}
+    return { data: null, rawText: trimmed };
+  }
+
+  function shouldRetryDirectWithoutResponseFormat(status, errData, rawText) {
+    if (status !== 400 && status !== 422) return false;
+    var errObj = (errData && errData.error && typeof errData.error === "object") ? errData.error : {};
+    var combined = [
+      errObj.code || "",
+      errObj.message || "",
+      (errData && errData.message) || "",
+      (errData && errData.detail) || "",
+      rawText || ""
+    ].join(" ").toLowerCase();
+    if (/safety|policy|nsfw|content|blocked|violation|moderat|quota|insufficient|balance|违禁|拒绝|额度|余额/.test(combined)) {
+      return false;
+    }
+    return true;
+  }
+
+  async function requestDirectImage(payload) {
+    payload = payload || {};
+    var cfg = getImageDirectConfig();
+    var apiKey = String(cfg.apiKey || "").trim();
+    if (!apiKey) {
+      var noKeyErr = new Error("请先在设置里填写画图密钥（手机直连）");
+      noKeyErr.code = "DIRECT_IMAGE_NO_KEY";
+      throw noKeyErr;
+    }
+
+    var isAdult = Boolean(payload.adult);
+    var kind = payload.kind === "portrait" ? "portrait" : "scene";
+    var rawPrompt = String(payload.prompt || "").trim();
+    var safety = checkClientImageTagSafety(rawPrompt, isAdult);
+    if (!safety.ok) {
+      var safeErr = new Error(safety.message);
+      safeErr.code = "content_blocked";
+      throw safeErr;
+    }
+
+    var finalPrompt = rawPrompt;
+    if (!isAdult) {
+      if (!/\bsafe\b/i.test(finalPrompt)) finalPrompt = finalPrompt ? (finalPrompt + ", safe") : "safe";
+      if (!/\bclothed\b/i.test(finalPrompt)) finalPrompt += ", clothed";
+    }
+
+    var negativePrompt = (isAdult ? "" : DIRECT_IMAGE_SAFE_NEG_PREFIX) + DIRECT_IMAGE_SAFETY_NEG_BASE;
+    if (payload.negative_prompt) {
+      negativePrompt = String(payload.negative_prompt).trim() + ", " + negativePrompt;
+    }
+
+    var size = payload.size ? String(payload.size).trim() : (kind === "portrait" ? "832x1216" : "1216x832");
+    var baseUrl = normalizeImageDirectUrl(cfg.baseUrl);
+    var endpoint = baseUrl + "/openai/v1/images/generations";
+    var model = String(cfg.model || DEFAULT_IMAGE_DIRECT_MODEL).trim() || DEFAULT_IMAGE_DIRECT_MODEL;
+
+    var baseBody = {
+      model: model,
+      prompt: finalPrompt,
+      negative_prompt: negativePrompt,
+      n: 1,
+      size: size
+    };
+
+    var attempts = [
+      Object.assign({}, baseBody, { response_format: "b64_json" }),
+      baseBody
+    ];
+
+    var lastRes = null;
+    var lastParsed = null;
+
+    for (var i = 0; i < attempts.length; i++) {
+      var res;
+      try {
+        res = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + apiKey
+          },
+          body: JSON.stringify(attempts[i])
+        });
+      } catch (netErr) {
+        if (netErr && netErr.name === "AbortError") throw netErr;
+        var errNet = new Error("直连画图网络失败或跨域被拦截，请检查网络及接口地址是否支持浏览器跨域");
+        errNet.code = "DIRECT_IMAGE_NETWORK";
+        throw errNet;
+      }
+
+      var parsed = await parseDirectImageJson(res);
+      lastRes = res;
+      lastParsed = parsed;
+
+      if (!res.ok) {
+        if (i === 0 && shouldRetryDirectWithoutResponseFormat(res.status, parsed.data, parsed.rawText)) {
+          continue;
+        }
+        var httpErr = new Error(formatDirectImageError(res.status, parsed.data, parsed.rawText));
+        httpErr.code = "direct_image_http_" + res.status;
+        httpErr.httpStatus = res.status;
+        throw httpErr;
+      }
+
+      var jsonData = parsed.data;
+      var item = (jsonData && Array.isArray(jsonData.data) && jsonData.data[0]) ? jsonData.data[0] : null;
+      if (!item || typeof item !== "object") {
+        var fmtErr = new Error("画图接口返回格式异常，未找到有效的图片数据");
+        fmtErr.code = "DIRECT_IMAGE_BAD_FORMAT";
+        throw fmtErr;
+      }
+
+      if (item.b64_json) {
+        var b64Str = String(item.b64_json).trim();
+        if (b64Str.indexOf("data:image/") === 0) {
+          return b64Str;
+        }
+        var mime = detectImageMimeFromBase64(b64Str);
+        return "data:" + mime + ";base64," + b64Str;
+      }
+
+      if (item.url) {
+        return await fetchImageUrlAsDataUrl(String(item.url).trim());
+      }
+
+      var emptyErr = new Error("画图接口返回格式异常，响应中缺少 b64_json 或 url");
+      emptyErr.code = "DIRECT_IMAGE_BAD_FORMAT";
+      throw emptyErr;
+    }
+
+    throw new Error(formatDirectImageError(lastRes ? lastRes.status : 0, lastParsed ? lastParsed.data : null, lastParsed ? lastParsed.rawText : ""));
+  }
+
+  function isGatewayUnavailableForFallback(err) {
+    if (!err) return false;
+    var code = String(err.code || "");
+    if (code === "GROK_NOT_PAIRED" || code === "GROK_OFFLINE" || code === "IMAGE_CONNECTION_INTERRUPTED") {
+      return true;
+    }
+    if (isNetworkFetchError(err)) {
+      return true;
+    }
+    return false;
+  }
+
+  async function requestImage(payload) {
+    payload = payload || {};
+    var safety = checkClientImageTagSafety(payload.prompt, Boolean(payload.adult));
+    if (!safety.ok) {
+      var safeErr = new Error(safety.message);
+      safeErr.code = "content_blocked";
+      throw safeErr;
+    }
+
+    var directCfg = getImageDirectConfig();
+    var source = normalizeImageSource(directCfg.source);
+    var hasDirectKey = Boolean(directCfg.apiKey && directCfg.apiKey.trim());
+
+    if (source === "direct") {
+      return await requestDirectImage(payload);
+    }
+    if (source === "gateway") {
+      return await requestGatewayImage(payload);
+    }
+
+    if (!isGrokPaired() && hasDirectKey) {
+      return await requestDirectImage(payload);
+    }
+    try {
+      return await requestGatewayImage(payload);
+    } catch (err) {
+      if (hasDirectKey && isGatewayUnavailableForFallback(err)) {
+        return await requestDirectImage(payload);
+      }
+      throw err;
+    }
+  }
+
+  async function testImageDirectConnection() {
+    var domInput = readImageDirectInputsFromDom();
+    if (typeof document !== "undefined") {
+      var keyEl = document.getElementById("image-direct-key");
+      var urlEl = document.getElementById("image-direct-url");
+      var modelEl = document.getElementById("image-direct-model");
+      if ((keyEl && ((keyEl.dataset && keyEl.dataset.synced === "1") || keyEl.tagName === "INPUT" || String(keyEl.value || "").trim())) ||
+          (urlEl && ((urlEl.dataset && urlEl.dataset.synced === "1") || urlEl.tagName === "INPUT")) ||
+          (modelEl && ((modelEl.dataset && modelEl.dataset.synced === "1") || modelEl.tagName === "INPUT"))) {
+        persistImageDirectConfig(domInput);
+      }
+    }
+
+    var cfg = getImageDirectConfig();
+    if (!cfg.apiKey) {
+      var msgNoKey = "请先在设置里填写画图密钥（手机直连）";
+      setImageDirectTestResult("❌ " + msgNoKey, "err");
+      showToast(msgNoKey);
+      return { ok: false, message: msgNoKey };
+    }
+
+    var btn = typeof document !== "undefined" ? document.getElementById("image-direct-test-btn") : null;
+    var oldText = btn ? btn.textContent : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "测试中…";
+    }
+    setImageDirectTestResult("正在测试画图密钥（发送最小安全测试请求）…", "pending");
+
+    try {
+      var dataUrl = await requestDirectImage({
+        prompt: "1flower, white background, simple, safe, clothed",
+        kind: "scene",
+        adult: false,
+        size: "512x512"
+      });
+      var okMsg = "画图密钥可用！直连接口测试通过（模型：" + cfg.model + "）";
+      setImageDirectTestResult("✅ " + okMsg, "ok");
+      showToast("✅ " + okMsg);
+      return { ok: true, message: okMsg, dataUrl: dataUrl };
+    } catch (err) {
+      var errMsg = (err && err.message) ? err.message : "画图密钥测试失败";
+      setImageDirectTestResult("❌ " + errMsg, "err");
+      showToast("❌ " + errMsg, 4000);
+      return { ok: false, message: errMsg };
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = oldText || "测试画图密钥";
+      }
+    }
+  }
+
   async function generatePersonaPortrait(personaId) {
     var p = getPersonaById(personaId);
     if (!p) throw new Error("未找到指定角色卡");
     var tags = await convertPortraitToDanbooruTags(p, true, activeWorldbook);
-    var dataUrl = await requestGatewayImage({
+    var dataUrl = await requestImage({
       prompt: tags,
       kind: "portrait",
       adult: false,
@@ -11053,7 +11620,7 @@
     if (idx === -1) throw new Error("未找到指定角色");
     var npc = gameState.npcs[idx];
     var tags = await convertPortraitToDanbooruTags(npc, false, activeWorldbook);
-    var dataUrl = await requestGatewayImage({
+    var dataUrl = await requestImage({
       prompt: tags,
       kind: "portrait",
       adult: false,
@@ -11083,7 +11650,7 @@
 
     var adultOn = isAdultModeEnabled(gameState);
     var tags = await convertSceneToDanbooruTags(sceneText, activeWorldbook, gameState, adultOn);
-    var dataUrl = await requestGatewayImage({
+    var dataUrl = await requestImage({
       prompt: tags,
       kind: "scene",
       adult: adultOn,
@@ -11365,6 +11932,11 @@
     window.wanwuHandleBack = wanwuHandleBack;
     window.switchLobbyTab = switchLobbyTab;
     window.onImageStyleSelectChange = onImageStyleSelectChange;
+    window.setImageSource = setImageSource;
+    window.onImageDirectInput = onImageDirectInput;
+    window.saveImageDirectConfigFromUi = saveImageDirectConfigFromUi;
+    window.testImageDirectConnection = testImageDirectConnection;
+    window.clearImageDirectKey = clearImageDirectKey;
     window.openImageViewerModal = openImageViewerModal;
     window.saveCurrentViewerImage = saveCurrentViewerImage;
     window.switchMemTab = switchMemTab;
@@ -11399,6 +11971,7 @@
       try {
         applyAndroidAppClass();
         loadApiConfig();
+        loadImageDirectConfig();
         applyThemeMode(apiConfig.theme);
         loadHeaderCollapsedPreference();
         loadFullscreenPreference();
@@ -11511,6 +12084,7 @@
         preFullscreenHeaderCollapsed = null;
         clearPendingSynthMaterials();
         clearImageMemCache();
+        imageDirectConfig = createDefaultImageDirectConfig();
       },
       createBuiltinWorldbook: createBuiltinWorldbook,
       createDefaultWorldbookTemplate: createDefaultWorldbookTemplate,
@@ -11720,6 +12294,21 @@
       convertSceneToDanbooruTags: convertSceneToDanbooruTags,
       formatGatewayImageError: formatGatewayImageError,
       requestGatewayImage: requestGatewayImage,
+      IMAGE_DIRECT_CONFIG_STORAGE_KEY: IMAGE_DIRECT_CONFIG_STORAGE_KEY,
+      DEFAULT_IMAGE_DIRECT_URL: DEFAULT_IMAGE_DIRECT_URL,
+      DEFAULT_IMAGE_DIRECT_MODEL: DEFAULT_IMAGE_DIRECT_MODEL,
+      DEFAULT_IMAGE_SOURCE: DEFAULT_IMAGE_SOURCE,
+      loadImageDirectConfig: loadImageDirectConfig,
+      getImageDirectConfig: getImageDirectConfig,
+      setImageDirectConfig: setImageDirectConfig,
+      setImageSource: setImageSource,
+      saveImageDirectConfigFromUi: saveImageDirectConfigFromUi,
+      testImageDirectConnection: testImageDirectConnection,
+      clearImageDirectKey: clearImageDirectKey,
+      formatDirectImageError: formatDirectImageError,
+      requestDirectImage: requestDirectImage,
+      requestImage: requestImage,
+      isGatewayUnavailableForFallback: isGatewayUnavailableForFallback,
       generatePersonaPortrait: generatePersonaPortrait,
       generateNpcPortrait: generateNpcPortrait,
       generateStorySceneImage: generateStorySceneImage,
